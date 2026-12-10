@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Leitor de Paletização — Moderno</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#173B53;--blue:#173B53;--blue2:#7098AC;--cyan:#F26A27;--bg:#F2F5F2;--card:#fff;--text:#173B53;--muted:#7098AC;--border:#94ADBD;--ok:#173B53;--warn:#F26A27;--bad:#B87C88;--radius:20px}
+*{box-sizing:border-box}body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+.hero{background:radial-gradient(900px 320px at 85% -10%,#7098AC 0%,transparent 55%),radial-gradient(700px 260px at 10% 0%,#7098AC 0%,transparent 45%),linear-gradient(135deg,#173B53,#173B53 55%,#173B53);color:#fff;padding:34px 20px 46px;position:relative;overflow:hidden}
+.hero .wrap{max-width:1180px;margin:auto;position:relative;z-index:1}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);padding:7px 12px;border-radius:99px;font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.eyebrow i{width:8px;height:8px;border-radius:50%;background:#F26A27;display:inline-block;box-shadow:0 0 0 4px rgba(242,106,39,.25)}
+h1{font-family:"Plus Jakarta Sans",Inter,sans-serif;margin:14px 0 8px;font-size:clamp(28px,4.5vw,44px);line-height:1.05;letter-spacing:-.02em}
+.hero p{margin:0;max-width:720px;opacity:.92;line-height:1.6;font-size:15px}
+.hero-stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.hero-stats span{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);padding:8px 12px;border-radius:99px;font-size:12.5px;font-weight:600}
+main{max-width:1180px;margin:-18px auto 0;padding:0 16px 48px;position:relative;z-index:2}
+.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);box-shadow:0 12px 32px rgba(23,59,83,.08);padding:20px;margin-bottom:18px}
+.card h2{margin:0;font-family:"Plus Jakarta Sans",Inter,sans-serif;font-size:19px;letter-spacing:-.01em}
+.card h2+p{margin:6px 0 0}
+.drop{border:2px dashed #94ADBD;border-radius:16px;padding:30px 18px;text-align:center;background:linear-gradient(180deg,#F2F5F2,#F2F5F2);transition:.2s}
+.drop.active{border-color:var(--cyan);background:#FDEEE6;box-shadow:0 0 0 4px rgba(242,106,39,.15)}
+.drop-icon{width:58px;height:58px;margin:0 auto 10px;border-radius:16px;background:#173B53;color:#fff;display:grid;place-items:center;box-shadow:0 10px 22px rgba(23,59,83,.35)}
+.drop h2{font-size:18px}
+button,.btn{border:0;border-radius:11px;padding:12px 17px;font-weight:700;cursor:pointer;background:linear-gradient(135deg,#173B53,#7098AC);color:#fff;display:inline-flex;align-items:center;gap:8px;font-size:14px;box-shadow:0 6px 16px rgba(23,59,83,.22);transition:.15s;font-family:inherit}
+button:hover,.btn:hover{transform:translateY(-1px);filter:brightness(1.06)}
+.secondary{background:#F2F5F2;color:#173B53;box-shadow:none}.danger{background:#F6E8EA;color:#B87C88;box-shadow:none}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.status{margin-top:12px;padding:12px 14px;border-radius:12px;background:#F2F5F2;color:#173B53;font-weight:600;font-size:14px;border:1px solid #94ADBD}
+.status.ok{background:#F2F5F2;color:var(--ok);border-color:#94ADBD}.status.warn{background:#FDEEE6;color:var(--warn);border-color:#F26A27}.status.bad{background:#F6E8EA;color:var(--bad);border-color:#B87C88}
+.freight-info{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;margin-bottom:14px;border:1px solid #94ADBD;border-radius:16px;background:linear-gradient(135deg,#fff,#F2F5F2);box-shadow:0 8px 20px rgba(23,59,83,.06)}
+.freight-info span{font-size:12px;font-weight:800;color:#7098AC;letter-spacing:.08em;text-transform:uppercase}
+.freight-info strong{font-size:22px;color:#173B53;letter-spacing:.04em;font-family:"Plus Jakarta Sans",Inter,sans-serif}
+.summary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.metric{position:relative;overflow:hidden;padding:16px;border:1px solid #94ADBD;border-radius:16px;background:linear-gradient(145deg,#fff,#F2F5F2);min-height:108px}
+.metric:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--blue),#F26A27)}
+.metric span{display:block;color:#7098AC;font-size:12.5px;font-weight:700}.metric strong{display:block;margin-top:9px;font-size:28px;line-height:1;color:var(--blue);font-family:"Plus Jakarta Sans",Inter,sans-serif}
+.metric small{display:block;margin-top:7px;color:#7098AC;font-size:11.5px;font-weight:600}
+.metric.total{background:linear-gradient(135deg,#173B53,#7098AC);border-color:#173B53}.metric.total span,.metric.total strong,.metric.total small{color:#fff}.metric.total:after{background:#F26A27}
+.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:14px}
+table{width:100%;border-collapse:collapse;min-width:720px;font-size:16px}
+thead th{position:sticky;top:0;background:#173B53;color:#fff;font-size:13px;text-transform:uppercase;letter-spacing:.05em;z-index:1}
+th,td{padding:13px 12px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;min-width:190px}
+tbody tr:hover{background:#F2F5F2}
+td input{width:100%;min-width:80px;padding:9px 10px;border:1px solid #94ADBD;border-radius:9px;text-align:right;font:inherit;font-weight:600;background:#fff}
+td input:focus{outline:2px solid #F26A27;border-color:#7098AC}
+td:first-child input{text-align:left;min-width:170px}
+.full-codes{font-size:11px;color:#7098AC;margin-top:3px;line-height:1.4;white-space:normal}
+.tag{padding:5px 9px;border-radius:99px;font-size:12px;font-weight:800;white-space:nowrap}.tag.ok{background:#F2F5F2;color:#173B53}.tag.warn{background:#FDEEE6;color:#F26A27}
+.vehicle-head{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px;align-items:flex-start}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.vehicle-chip{display:inline-block;padding:7px 11px;border-radius:99px;background:#F2F5F2;color:#173B53;font-size:12.5px;font-weight:800}
+.vehicle-chip.dark{background:#173B53;color:#fff}
+.vehicle-controls{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.vehicle-field label{display:block;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}
+.vehicle-field select,.vehicle-field input{width:100%;padding:11px 12px;border:1px solid var(--border);border-radius:11px;font:inherit;font-weight:600;background:#fff}
+.occupancy{height:10px;background:#E8EEF0;border-radius:99px;overflow:hidden;margin:10px 0 4px}
+.occupancy i{display:block;height:100%;background:linear-gradient(90deg,#F26A27,#7098AC);border-radius:99px;transition:width .4s}
+.occupancy-label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:700}
+.meters-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.meters-grid div{border:1px solid #94ADBD;border-radius:12px;padding:10px 12px;background:linear-gradient(145deg,#fff,#F2F5F2)}
+.meters-grid span{display:block;font-size:11.5px;font-weight:700;color:#7098AC}
+.meters-grid strong{display:block;margin-top:4px;font-size:19px;color:#173B53;font-family:"Plus Jakarta Sans",Inter,sans-serif}
+.meters-grid div.hot strong{color:#B87C88}
+.vehicle-layout{display:flex;gap:14px;align-items:stretch;margin-top:12px}
+.vehicle-layout .meters-grid{display:flex;flex-direction:column;flex:0 0 250px;margin-top:0}
+.vehicle-layout .meters-grid>div{flex:1;display:flex;flex-direction:column;justify-content:center;border-left:4px solid #173B53}
+.vehicle-layout .meters-grid>div:nth-child(2){border-left-color:#7098AC}
+.vehicle-layout .meters-grid>div:nth-child(3){border-left-color:#F26A27}
+.vehicle-layout .meters-grid>div.hot{border-left-color:#B87C88}
+.vehicle-layout .truck-stage{flex:1;min-width:0;margin-top:0;display:flex;flex-direction:column;justify-content:center}
+.truck-stage{background:linear-gradient(180deg,#F2F5F2,#E8EEF0);border:1px solid #94ADBD;border-radius:16px;padding:14px;overflow-x:auto;margin-top:12px}
+.truck-stage h3{margin:2px 0;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:#7098AC}
+.truck-stage p{margin:0 0 8px;font-size:12.5px;color:#7098AC}
+.truck-svg{display:block;width:100%;min-width:720px;height:auto}
+.truck-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--muted);font-weight:600}
+.truck-legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+.vehicle-alert{margin-top:12px;padding:12px 14px;border-radius:12px;font-weight:700;font-size:13.5px}
+.vehicle-alert.ok{background:#F2F5F2;color:var(--ok)}.vehicle-alert.warn{background:#FDEEE6;color:var(--warn)}.vehicle-alert.bad{background:#F6E8EA;color:var(--bad)}
+details{margin-top:14px}details summary{cursor:pointer;font-weight:700;color:#173B53}
+textarea{width:100%;min-height:145px;border:1px solid var(--border);border-radius:12px;padding:12px;resize:vertical;font-family:ui-monospace,Consolas,monospace;margin-top:10px}
+.small{font-size:12.5px;color:var(--muted);line-height:1.55}
+.hidden{display:none!important}
+.plan-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:12px}
+.plan-card{border:1px solid #94ADBD;border-left:5px solid #7098AC;border-radius:14px;padding:14px;background:linear-gradient(145deg,#fff,#F2F5F2)}
+.plan-card.separated{border-left-color:#B87C88}
+.plan-card .pct{font-family:"Plus Jakarta Sans",Inter,sans-serif;font-size:20px;color:#173B53;font-weight:800}
+.plan-card .bar{height:8px;background:#E8EEF0;border-radius:99px;overflow:hidden;margin:8px 0}
+.plan-card .bar i{display:block;height:100%;background:linear-gradient(90deg,#F26A27,#173B53)}
+.plan-card small{color:#7098AC;line-height:1.5;display:block}
+.plan-item{display:inline-block;cursor:grab;border-radius:6px;padding:1px 4px;touch-action:none;user-select:none;-webkit-user-select:none}
+.plan-item:hover{background:#E8EEF0}
+.plan-item.selected{background:#FDEEE6;outline:2px solid #F26A27}
+.plan-item.dragging{opacity:.35}
+.plan-item.drop-before{box-shadow:0 -3px 0 #F26A27}
+.drag-clone{position:fixed;z-index:9999;pointer-events:none;background:#fff;border:2px solid #F26A27;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:700;color:#173B53;box-shadow:0 8px 24px rgba(23,59,83,.25);transform:translate(-50%,-50%)}
+.plan-card.targetable{cursor:pointer;outline:2px dashed #F26A27;outline-offset:2px}
+.plan-actions{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 4px}
+.plan-actions button{padding:7px 12px;font-size:13px}
+#planMsg{color:#B87C88;font-weight:700;font-size:12.5px;margin:4px 0 0}
+.empty{padding:16px;border:1px dashed #94ADBD;border-radius:12px;color:#7098AC;text-align:center}
+@media(max-width:1050px){.summary{grid-template-columns:repeat(3,1fr)}.vehicle-controls{grid-template-columns:1fr 1fr}}
+@media(max-width:800px){.summary{grid-template-columns:repeat(2,1fr)}.card{padding:15px}.drop{padding:22px 12px}.vehicle-controls{grid-template-columns:1fr}.freight-info strong{font-size:18px}.vehicle-layout{flex-direction:column}.vehicle-layout .meters-grid{flex:none}}
+@page{size:A4 landscape;margin:8mm}
+/* Impressão frente e verso: margens espelhadas para a dobra — na página da
+   direita a margem interna é a esquerda, na página da esquerda é a direita. */
+@page :right{margin-left:12mm}
+@page :left{margin-right:12mm}
+@media print{
+*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+html,body{background:#fff!important;font-size:9px!important}
+.hero,.upload-card,.actions,.plan-actions,.remove-col,details,.vehicle-controls,.truck-legend{display:none!important}
+main{max-width:none!important;margin:0!important;padding:0!important}
+#resultArea{display:block!important}
+.card{box-shadow:none!important;border:1px solid #94ADBD!important;border-radius:8px!important;padding:8px!important;margin:0 0 7px!important;break-inside:avoid}
+.freight-info{padding:5px 8px!important;margin-bottom:5px!important}.freight-info span{font-size:7px!important}.freight-info strong{font-size:12px!important}
+.summary{display:grid!important;grid-template-columns:repeat(6,1fr)!important;gap:5px!important}
+.summary .metric{min-height:0!important;height:52px!important;padding:7px 9px!important;border-radius:7px!important;background:#fff!important}
+.summary .metric span{font-size:8px!important}.summary .metric strong{margin-top:5px!important;font-size:17px!important}
+.summary .metric.total{background:#173B53!important}.summary .metric.total span,.summary .metric.total strong{color:#fff!important}
+.vehicle-head{margin:0 0 5px!important}.vehicle-head h2{font-size:13px!important;margin:0!important}.vehicle-head p{display:none!important}
+.truck-stage{padding:3px!important}.truck-svg{width:100%!important;min-width:0!important;max-height:205px!important}
+.vehicle-layout{display:flex!important;gap:8px!important;margin-top:6px!important}
+.vehicle-layout .meters-grid{flex:0 0 200px!important;display:flex!important;flex-direction:column!important;gap:6px!important;margin-top:0!important}
+.vehicle-layout .meters-grid>div{flex:1!important;padding:6px 8px!important;display:flex!important;flex-direction:column!important;justify-content:center!important}
+.vehicle-layout .meters-grid strong{font-size:15px!important;margin-top:2px!important}
+.vehicle-layout .truck-stage{flex:1!important;min-width:0!important;margin-top:0!important}
+.occupancy{height:7px!important;margin:6px 0 3px!important}.occupancy-label{font-size:9px!important}
+.vehicle-alert{margin-top:4px!important;padding:4px 7px!important;font-size:8px!important}
+h2{font-size:13px!important;margin:0 0 4px!important}.small{font-size:7.5px!important;margin:0 0 4px!important}
+.table-wrap{overflow:visible!important}table{min-width:0!important;font-size:9.5px!important;table-layout:fixed!important}
+th,td{padding:4px 5px!important;white-space:normal!important}th:first-child,td:first-child{min-width:0!important;width:18%!important}
+td input{border:0!important;padding:0!important;font-size:9.5px!important;background:transparent!important;min-width:0!important}
+.full-codes{font-size:8px!important;margin-top:2px!important}
+.tag{font-size:6px!important;padding:2px 3px!important}
+.plan-grid{display:grid!important;grid-template-columns:repeat(3,1fr)!important;gap:5px!important}
+.plan-card{padding:6px!important}.plan-card .pct{font-size:11px!important}
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <span class="eyebrow"><i></i> Leitura 100% no navegador &bull; PDF.js</span>
+  <h1>Leitor de Paletização</h1>
+  <div class="hero-stats"><span>PDF da Listagem de Carga</span><span>Paletes completos + sobras</span><span>Plano gráfico do veículo</span><span>Impressão em A4 paisagem</span></div>
+</div></header>
+<main>
+  <section class="card upload-card">
+    <div id="drop" class="drop">
+      <div class="drop-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg></div>
+      <h2>Selecione ou arraste a Listagem de Carga</h2>
+      <label class="btn" for="pdfFile">Selecionar PDF</label><input id="pdfFile" type="file" accept="application/pdf" style="display:none">
+    </div>
+    <div id="status" class="status">Aguardando um arquivo PDF.</div>
+    <details><summary>Colar texto extraído manualmente</summary><p class="small">Use esta opção se o PDF for digitalizado ou se a leitura automática não reconhecer a tabela.</p><textarea id="rawText" placeholder="Cole aqui o texto do PDF..."></textarea><div class="actions"><button id="parseText" type="button">Analisar texto</button></div></details>
+  </section>
+
+  <section id="resultArea" class="hidden">
+    <div class="freight-info"><span>Ordem de Frete</span><strong id="freightOrder">Não identificada</strong></div>
+    <div class="card"><div class="summary">
+      <div class="metric"><span>Grupos</span><strong id="mGroups">0</strong><small>grupos de material</small></div>
+      <div class="metric"><span>Volume total</span><strong id="mBoxes">0</strong><small>caixas na carga</small></div>
+      <div class="metric"><span>Paletes completos</span><strong id="mFull">0</strong><small>já fechados</small></div>
+      <div class="metric"><span>Caixas restantes</span><strong id="mRemain">0</strong><small>sobras p/ montar</small></div>
+      <div class="metric"><span>Paletes p/ montar</span><strong id="mToBuild">0</strong><small>com as sobras</small></div>
+      <div class="metric total"><span>Total de paletes na carga</span><strong id="mTotalLoad">0</strong><small id="mTotalSub">0 de 28 no veículo</small></div>
+    </div></div>
+
+    <div class="card">
+      <div class="vehicle-head"><div><h2>Plano gráfico de carregamento</h2></div>
+      <div class="chips"><span class="vehicle-chip dark" id="vehicleNameChip">Carreta · CASADO</span><span class="vehicle-chip" id="vehicleUseChip">0 de 28 paletes</span></div></div>
+      <div class="vehicle-controls">
+        <div class="vehicle-field"><label>Tipo de veículo</label><select id="vehicleType"><option value="carreta">Carreta — 28</option><option value="truck">Truck — 14</option><option value="bitruck">Bi-Truck — 22</option><option value="rodotrem">Rodo-Trem — 42</option><option value="bitrem">Bi-Trem — 56</option></select></div>
+        <div class="vehicle-field"><label>Modo de carregamento</label><select id="loadMode"><option value="casado">Casado</option><option value="bico">Bico</option><option value="cruzado">Cruzado</option></select></div>
+        <div class="vehicle-field"><label>Capacidade de paletes</label><input id="vehicleCapacity" type="number" min="1" max="100" value="28"></div>
+      </div>
+      <div class="occupancy"><i id="occupancyBar" style="width:0%"></i></div>
+      <div class="occupancy-label"><span>Ocupação do veículo (em metros)</span><span id="occupancyText">0% — 0,0 / 14,0 m</span></div>
+      <div class="vehicle-layout">
+      <div class="meters-grid">
+        <div><span>Comprimento do veículo</span><strong id="vehicleMeters">14,0 m</strong></div>
+        <div><span>Comprimento ocupado</span><strong id="occupiedMeters">0,0 m</strong></div>
+        <div id="freeMetersBox"><span id="freeMetersLabel">Comprimento livre</span><strong id="freeMeters">14,0 m</strong></div>
+      </div>
+      <div class="truck-stage"><h3>Posições — vista superior</h3><div id="topTruck"></div>
+      <div class="truck-legend"><span><i style="background:#7098AC;border:1px solid #173B53"></i>Ocupada</span><span><i style="background:#fff;border:1px solid #94ADBD"></i>Livre</span><span><i style="background:#B87C88;border:1px solid #B87C88"></i>Fora do veículo</span><span><i style="background:#DCE3E6;border:1px solid #7098AC"></i>Não cabe neste modo</span></div>
+      </div>
+      </div>
+      <div id="vehicleAlert" class="vehicle-alert ok">Carregue um PDF para visualizar.</div>
+    </div>
+
+    <div class="card"><h2>Resultado por grupo de material</h2>
+      <div class="table-wrap"><table><thead><tr><th>Grupo de material</th><th>Qtde caixas</th><th>CX/pallet</th><th>Paletes completos</th><th>Caixas restantes</th><th class="remove-col">Excluir</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="actions"><button id="addRow" class="secondary" type="button">+ Adicionar grupo</button><button id="exportCsv" type="button">Exportar CSV</button><button id="printBtn" class="secondary" type="button">Imprimir</button><button id="clearBtn" class="danger" type="button">Limpar</button></div>
+    </div>
+
+    <div class="card"><h2>Sugestão de montagem das sobras</h2>
+      <p class="small" style="margin:2px 0 0">Arraste um item para outro palete ou para outra posição — ou toque nele e depois no destino.</p>
+      <div class="plan-actions"><button id="addMixedPallet" class="secondary" type="button">+ Novo palete</button><button id="resetPlan" class="secondary" type="button" style="display:none">Voltar para sugestão automática</button></div>
+      <p id="planMsg"></p>
+      <div id="buildPlan"></div></div>
+  </section>
+</main>
+<script>
+(function(){
+  'use strict';
+  var $=function(s){return document.querySelector(s)}, rows=$('#rows'), status=$('#status'), result=$('#resultArea');
+  var pdfLoadPallets=0, freightOrder='';
+  var vehiclePresets={carreta:['Carreta',28],truck:['Truck',14],bitruck:['Bi-Truck',22],rodotrem:['Rodo-Trem',42],bitrem:['Bi-Trem',56]};
+  if(window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  var fmt=function(n){return new Intl.NumberFormat('pt-BR').format(Number(n)||0)};
+  function num(v){var s=String(v==null?'':v).trim().replace(/\s/g,'');if(!s)return 0;if(s.indexOf(',')>-1&&s.indexOf('.')>-1)s=s.replace(/\./g,'').replace(',','.');else if(s.indexOf(',')>-1)s=s.replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return Number(s)||0}
+  function integerQty(v){return Math.max(0,Math.round(num(v)))}
+  function esc(s){return String(s).replace(/[&<>"']/g,function(m){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]})}
+  function normName(v){return String(v||'').toUpperCase().replace(/\s+/g,' ').trim()}
+  function shortLabel(g){var w=normName(g).split(' ')[0]||'';return w.slice(0,7)}
+  var slotLabels=[];
+  // Montagem manual das sobras: quando o usuário move um item entre paletes,
+  // o plano manual é guardado aqui e usado no lugar da sugestão automática,
+  // enquanto os grupos e as sobras não mudarem. Qualquer mudança na tabela
+  // (ou um novo PDF) volta a sugestão automática.
+  var manualMixed=null, manualSig='', lastAutoMixed=[], lastSig='', selectedItem=null, suppressClick=false;
+  function setStatus(msg,type){status.textContent=msg;status.className='status '+(type||'')}
+
+  /* ---------- Vista superior: caminhão visto de cima ---------- */
+  function topTruckSVG(total,cap,mode,label,slotLabels){
+    slotLabels=slotLabels||[];
+    var rws=2, cols=Math.ceil(cap/rws), sw=56, sh=60, g=9, bx=118, by=54;
+    // Total ímpar: o primeiro palete fica solteiro no meio da primeira coluna
+    // (centralizado na largura do baú) e ocupa a posição de dois paletes, por
+    // isso os demais formam duplas (2,3), (4,5)... e as posições livres são
+    // numeradas a partir de total+2.
+    var oddSingle=total%2===1&&total>0;
+    var bw=Math.max(460,cols*(sw+g)+26), bh=153, w=bx+bw+36, h=by+bh+52, slots='';
+    // Paletes que não cabem no comprimento do veículo (em metros): quantos
+    // cabem no máximo e quantos sobram para fora do baú, em vermelho.
+    var maxFit=0;while(maxFit<500&&occupiedMeters(maxFit+1,mode)<=cap/2+0.0001)maxFit++;
+    var excess=Math.max(0,total-maxFit), excessCols=Math.ceil(excess/rws), excessSlots='';
+    if(excess>0)w+=excessCols*(sw+g)+24;
+    for(var j=0;j<excess;j++){
+      var p=maxFit+j, exCol=Math.floor(j/rws), exRow=j%rws, ex=bx+bw+16+exCol*(sw+g), ey=by+12+exRow*(sh+g);
+      excessSlots+='<g><rect x="'+ex+'" y="'+ey+'" width="'+sw+'" height="'+sh+'" rx="9" fill="url(#palletOut)" stroke="#B87C88" stroke-width="2"/>'
+      +'<rect x="'+(ex+8)+'" y="'+(ey+7)+'" width="'+(sw-16)+'" height="19" rx="4" fill="#F3D9DE" opacity=".92"/>'
+      +'<text x="'+(ex+sw/2)+'" y="'+(ey+20)+'" text-anchor="middle" font-size="8" font-weight="800" fill="#7C4A55">'+esc(slotLabels[p]||'')+'</text>'
+      +'<text x="'+(ex+sw/2)+'" y="'+(ey+sh-8)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">'+(p+1)+'</text></g>';
+    }
+    for(var i=0;i<cap;i++){
+      // O solteiro ocupa as posições 1 e 2, por isso o último índice não é
+      // desenhado e as posições livres são numeradas a partir de total+2.
+      if(oddSingle&&i===cap-1)continue;
+      var s=i+1, c, r, on=i<total, num=s;
+      if(oddSingle){
+        if(s===1){c=0;r=0}
+        else if(s<=total){c=Math.floor(s/2);r=s%2}
+        else{c=Math.floor(s/2);r=s%2;num=s+1}
+      } else {c=Math.floor(i/rws);r=i%rws}
+      var x=bx+13+c*(sw+g), y=by+12+r*(sh+g);
+      if(oddSingle&&s===1)y=by+12+(sh+g)/2;
+      var blocked=i>=maxFit;
+      if(blocked){
+        slots+='<g><rect x="'+x+'" y="'+y+'" width="'+sw+'" height="'+sh+'" rx="9" fill="#DCE3E6" stroke="#7098AC" stroke-width="1.5" stroke-dasharray="5 4"/>'
+        +'<line x1="'+(x+12)+'" y1="'+(y+14)+'" x2="'+(x+sw-12)+'" y2="'+(y+sh-14)+'" stroke="#7098AC" stroke-width="2.5"/>'
+        +'<line x1="'+(x+sw-12)+'" y1="'+(y+14)+'" x2="'+(x+12)+'" y2="'+(y+sh-14)+'" stroke="#7098AC" stroke-width="2.5"/>'
+        +'<text x="'+(x+sw/2)+'" y="'+(y+sh-8)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#7098AC">'+num+'</text></g>';
+      } else if(on){
+        slots+='<g><rect x="'+x+'" y="'+y+'" width="'+sw+'" height="'+sh+'" rx="9" fill="url(#palletOn)" stroke="#173B53" stroke-width="2"/>'
+        +'<rect x="'+(x+8)+'" y="'+(y+7)+'" width="'+(sw-16)+'" height="19" rx="4" fill="#F2F5F2" opacity=".92"/>'
+        +'<text x="'+(x+sw/2)+'" y="'+(y+20)+'" text-anchor="middle" font-size="8" font-weight="800" fill="#173B53">'+esc(slotLabels[i]||'')+'</text>'
+        +'<text x="'+(x+sw/2)+'" y="'+(y+sh-8)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">'+num+'</text></g>';
+      } else {
+        slots+='<g><rect x="'+x+'" y="'+y+'" width="'+sw+'" height="'+sh+'" rx="9" fill="#F2F5F2" stroke="#94ADBD" stroke-width="1.5" stroke-dasharray="5 4"/>'
+        +'<text x="'+(x+sw/2)+'" y="'+(y+sh/2+5)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#7098AC">'+num+'</text></g>';
+      }
+    }
+    // Capacidade ímpar com total ímpar: sobra uma célula vazia no fim do baú.
+    if(oddSingle&&cap%2===1){
+      var qx=bx+13+(cols-1)*(sw+g), qy=by+12+(sh+g);
+      slots+='<g><rect x="'+qx+'" y="'+qy+'" width="'+sw+'" height="'+sh+'" rx="9" fill="#F2F5F2" stroke="#94ADBD" stroke-width="1.5" stroke-dasharray="5 4"/></g>';
+    }
+    var cabX=bx-78, cabW=72, wheels='';
+    [0.16,0.30,0.72,0.88].forEach(function(f){
+      var wx=bx+bw*f;
+      wheels+='<rect x="'+(wx-12)+'" y="'+(by-8)+'" width="24" height="11" rx="4" fill="#173B53" stroke="#173B53" stroke-width="1"/><line x1="'+wx+'" y1="'+(by-8)+'" x2="'+wx+'" y2="'+(by+3)+'" stroke="#7098AC" stroke-width="2"/>'
+      +'<rect x="'+(wx-12)+'" y="'+(by+bh-3)+'" width="24" height="11" rx="4" fill="#173B53" stroke="#173B53" stroke-width="1"/><line x1="'+wx+'" y1="'+(by+bh-3)+'" x2="'+wx+'" y2="'+(by+bh+8)+'" stroke="#7098AC" stroke-width="2"/>';
+    });
+    var cxMid=Math.round((cabX+bx+bw)/2);
+    return '<svg class="truck-svg" viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg">'
+    +'<defs><linearGradient id="topCab" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#7098AC"/><stop offset="1" stop-color="#173B53"/></linearGradient>'
+    +'<linearGradient id="cargoTop" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#F2F5F2"/></linearGradient>'
+    +'<linearGradient id="palletOn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7098AC"/><stop offset="1" stop-color="#173B53"/></linearGradient>'
+    +'<linearGradient id="palletOut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B87C88"/><stop offset="1" stop-color="#9C6B77"/></linearGradient>'
+    +'<linearGradient id="glassTop" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#94ADBD"/><stop offset="1" stop-color="#7098AC"/></linearGradient></defs>'
+    +'<text x="'+cxMid+'" y="20" text-anchor="middle" font-size="11" font-weight="800" fill="#7098AC" letter-spacing="1">VISTA SUPERIOR  \u2022  '+esc(label.toUpperCase())+'  \u2022  '+esc(mode.toUpperCase())+'</text>'
+    +'<rect x="'+(cabX-4)+'" y="'+(by+4)+'" width="'+(cabW+bw+14)+'" height="'+(bh+6)+'" rx="18" fill="#173B53" opacity=".07"/>'
+    +'<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" rx="16" fill="url(#cargoTop)" stroke="#7098AC" stroke-width="2"/>'
+    +'<rect x="'+(bx+5)+'" y="'+(by+5)+'" width="'+(bw-10)+'" height="'+(bh-10)+'" rx="12" fill="none" stroke="#94ADBD" stroke-width="1"/>'
+    +'<line x1="'+(bx+bw-20)+'" y1="'+(by+8)+'" x2="'+(bx+bw-20)+'" y2="'+(by+bh-8)+'" stroke="#94ADBD" stroke-width="1.5"/>'
+    +slots
+    +(excess>0?'<rect x="'+(bx+bw+8)+'" y="'+(by+4)+'" width="'+(excessCols*(sw+g)+16)+'" height="'+(bh-8)+'" rx="12" fill="#F6E8EA" opacity=".55" stroke="#B87C88" stroke-width="1.5" stroke-dasharray="6 4"/><text x="'+(bx+bw+16+excessCols*(sw+g)/2)+'" y="'+(by-10)+'" text-anchor="middle" font-size="9" font-weight="800" fill="#B87C88" letter-spacing="1">FORA DO VEÍCULO</text>'+excessSlots:'')
+    +'<path d="M'+(bx-6)+' '+by+' L'+(cabX+22)+' '+by+' Q'+cabX+' '+by+' '+cabX+' '+(by+18)+' L'+cabX+' '+(by+bh-18)+' Q'+cabX+' '+(by+bh)+' '+(cabX+22)+' '+(by+bh)+' L'+(bx-6)+' '+(by+bh)+' Z" fill="url(#topCab)" stroke="#173B53" stroke-width="1.5"/>'
+    +'<rect x="'+(cabX+8)+'" y="'+(by+16)+'" width="12" height="'+(bh-32)+'" rx="5" fill="url(#glassTop)" stroke="#173B53" stroke-width="1"/>'
+    +'<rect x="'+(cabX+30)+'" y="'+(by+16)+'" width="32" height="'+(bh-32)+'" rx="6" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.35)" stroke-width="1"/>'
+    +'<rect x="'+(cabX-4)+'" y="'+(by-9)+'" width="18" height="9" rx="3" fill="#173B53"/><rect x="'+(cabX-4)+'" y="'+(by+bh)+'" width="18" height="9" rx="3" fill="#173B53"/>'
+    +'<rect x="'+(cabX-1)+'" y="'+(by+10)+'" width="5" height="12" rx="2" fill="#F26A27"/><rect x="'+(cabX-1)+'" y="'+(by+bh-22)+'" width="5" height="12" rx="2" fill="#F26A27"/>'
+    +wheels
+    +'<text x="'+(cabX+cabW/2)+'" y="'+(by+bh+26)+'" text-anchor="middle" font-size="9" font-weight="800" fill="#7098AC" letter-spacing="1">\u25C0 FRENTE</text></svg>';
+  }
+
+  function add(data){
+    data=data||{};
+    var codesTxt=(data.codes||[]).filter(function(cd){return cd.pallets>0}).map(function(cd){return cd.code+' ('+cd.pallets+(cd.boxes>0?' + '+cd.boxes+' cx':'')+')'}).join(' · ');
+    var codePallets=(data.codes||[]).reduce(function(s,cd){return s+(cd.pallets>0?cd.pallets:0)},0);
+    var codesHtml=codesTxt?'<div class="full-codes">Códigos com palete completo: '+esc(codesTxt)+'</div>':'';
+    var tr=document.createElement('tr');
+    tr.innerHTML='<td><input data-k="group" value="'+esc(data.group||'')+'"><input type="hidden" data-k="pdfPallets" value="'+integerQty(data.pdfPallets)+'"><input type="hidden" data-k="fullCodes" value="'+esc(codesTxt)+'"><input type="hidden" data-k="codePallets" value="'+codePallets+'">'+codesHtml+'</td><td><input data-k="boxes" inputmode="numeric" value="'+integerQty(data.boxes)+'"></td><td><input data-k="capacity" inputmode="numeric" value="'+integerQty(data.capacity)+'"></td><td data-o="full">0</td><td data-o="remain">0</td><td class="remove-col"><button type="button" class="danger del">Excluir</button></td>';
+    rows.appendChild(tr);
+    tr.querySelectorAll('input').forEach(function(i){i.addEventListener('input',calc)});
+    tr.querySelector('.del').addEventListener('click',function(){tr.remove();calc()});
+    calc();
+  }
+
+  function calc(){
+    var boxes=0,full=0,remain=0,pos=0,count=0,leftovers=[],fullLabels=[];
+    Array.prototype.forEach.call(rows.children,function(tr){
+      var get=function(k){return tr.querySelector('[data-k="'+k+'"]').value}, group=get('group'), b=integerQty(get('boxes')), c=integerQty(get('capacity')), p=integerQty(get('pdfPallets'));
+      var f=c?Math.floor(b/c):0, r=c?b%c:b, ps=c&&b?Math.ceil(b/c):0;
+      tr.querySelector('[data-o="full"]').textContent=fmt(f);tr.querySelector('[data-o="remain"]').textContent=fmt(r);
+      // Descrimina os paletes completos: os do código (PDF) + os montados
+      // (paletes completos calculados menos os dos códigos).
+      var fcEl=tr.querySelector('.full-codes');
+      if(fcEl){var base=get('fullCodes'),cp=integerQty(get('codePallets')),mont=f-cp;fcEl.textContent='Códigos com palete completo: '+base+(cp===1?' palete':' paletes')+(mont>0?(' + '+mont+(mont===1?' montado':' montados')):'')}
+      if(r>0&&c>0) leftovers.push({group:group,remain:r,capacity:c,ratio:r/c});
+      boxes+=b;full+=f;remain+=r;pos+=ps;count++;
+      for(var k=0;k<f;k++)fullLabels.push(shortLabel(group));
+    });
+    // BL e LCO agora podem ser agrupados como os demais grupos: a trava antiga
+    // que deixava o BL sempre separado e o LCO separado com 70% ou mais foi
+    // removida a pedido do Carlos. Só não cabem juntos se a soma passar de 102%.
+    var separated=[],compatible=[];
+    leftovers.forEach(function(x){ compatible.push(x); });
+    compatible.sort(function(a,b){var ae=normName(a.group).indexOf('EDGE')===0?1:0,be=normName(b.group).indexOf('EDGE')===0?1:0;return be-ae||b.ratio-a.ratio});
+    // Best-fit decreasing com tolerância de 2% por arredondamento: cada sobra vai
+    // para o palete misto com menos espaço livre que ainda comporta ela (até 102%),
+    // em vez de abrir um palete novo quase vazio. Ex.: 98% + 2% fecha em 100%.
+    var mixed=[];
+    compatible.forEach(function(x){
+      var best=null,bestFree=Infinity;
+      mixed.forEach(function(p){var free=1.02-p.used;if(x.ratio<=free&&free<bestFree){best=p;bestFree=free}});
+      if(!best){best={used:0,items:[]};mixed.push(best)}
+      best.items.push(x);best.used+=x.ratio;
+    });
+    // Consolidação: um palete misto com pouquíssima ocupação (<=10%) tenta juntar
+    // com o palete mais cheio, se a soma ficar até 102%.
+    for(var mi=mixed.length-1;mi>=0;mi--){
+      if(mixed[mi].used>0.10||mixed.length<2)continue;
+      var target=null,targetFree=Infinity;
+      mixed.forEach(function(p){if(p===mixed[mi])return;var free=1.02-p.used;if(mixed[mi].used<=free&&free<targetFree){target=p;targetFree=free}});
+      if(target){target.items=target.items.concat(mixed[mi].items);target.used+=mixed[mi].used;mixed.splice(mi,1)}
+    }
+    // Base é sempre o grupo com mais caixas: ordena os itens de cada palete
+    // misto por quantidade de caixas, do maior para o menor.
+    mixed.forEach(function(p){p.items.sort(function(a,b){return b.remain-a.remain})});
+    var sig=leftovers.map(function(x){return x.group+'|'+x.remain+'|'+x.capacity}).join(';');
+    lastAutoMixed=mixed;lastSig=sig;
+    if(manualMixed&&manualSig===sig){mixed=manualMixed}else{manualMixed=null}
+    var mixedNonEmpty=mixed.filter(function(p){return p.items.length>0});
+    var toBuild=separated.length+mixedNonEmpty.length,totalLoad=full+toBuild;
+    // Rótulos da vista superior, na ordem das posições: primeiro os paletes
+    // completos de cada grupo (ex.: 10x EDGE), depois os mistos por último.
+    slotLabels=fullLabels.slice();
+    separated.forEach(function(x){slotLabels.push(shortLabel(x.group))});
+    mixedNonEmpty.forEach(function(){slotLabels.push('MISTO')});
+    $('#mGroups').textContent=fmt(count);$('#mBoxes').textContent=fmt(boxes+pdfLoadPallets);$('#mFull').textContent=fmt(full);$('#mRemain').textContent=fmt(remain);$('#mToBuild').textContent=fmt(toBuild);$('#mTotalLoad').textContent=fmt(totalLoad);
+    var plan=[],n=1;
+    separated.forEach(function(x){var pct=Math.round(x.ratio*100);plan.push('<div class="plan-card separated"><span class="small" style="font-weight:800;text-transform:uppercase">Palete adicional '+n+++' — separado</span><div class="pct">'+esc(x.group)+': '+fmt(x.remain)+' caixas</div><div class="bar"><i style="width:'+pct+'%"></i></div><small>Ocupa '+pct+'% de um palete. '+x.reason+'</small></div>')});
+    mixed.forEach(function(p,pi){
+      // A ordem da lista é a ordem das camadas: o primeiro item é a base
+      // (na montagem automática, o grupo com mais caixas) e o usuário pode
+      // mudar a ordem arrastando. LPO / leite em pó vai para o topo.
+      var items=p.items.map(function(x,i){var nn=normName(x.group);var label=i===0?'<b>Base:</b>':((nn.indexOf('LPO')===0||nn.indexOf('LEITE EM PO')>-1)?'<b>Topo:</b>':'<b>Por cima:</b>');return '<span class="plan-item" data-p="'+pi+'" data-g="'+esc(x.group)+'">'+label+' '+esc(x.group)+' — '+fmt(x.remain)+' caixas</span>'}).join('<br>');
+      var pct=Math.min(100,Math.round(p.used*100));
+      var body=p.items.length?'<small>'+items+'</small>':'<small>Palete vazio — toque em um item de outro palete para movê-lo para cá.</small>';
+      plan.push('<div class="plan-card mixed" data-p="'+pi+'"><span class="small" style="font-weight:800;text-transform:uppercase">Palete adicional '+n+++' — misto</span><div class="pct">Ocupação estimada: '+pct+'%</div><div class="bar"><i style="width:'+pct+'%"></i></div>'+body+'</div>');
+    });
+    $('#buildPlan').innerHTML=plan.length?'<div class="plan-grid">'+plan.join('')+'</div>':'<p class="small">Não há caixas restantes para montar.</p>';
+    $('#resetPlan').style.display=manualMixed?'':'none';
+    if(!manualMixed)$('#planMsg').textContent='';
+    updateSelectionUI();
+    renderVehicle(totalLoad);
+    result.classList.toggle('hidden',count===0);
+  }
+
+  function snapshotManual(){if(!manualMixed){manualMixed=lastAutoMixed.map(function(p){return {used:p.used,items:p.items.slice()}});manualSig=lastSig}}
+  function updateSelectionUI(){
+    var bp=$('#buildPlan');
+    Array.prototype.forEach.call(bp.querySelectorAll('.plan-item'),function(el){el.classList.toggle('selected',!!selectedItem&&el.getAttribute('data-g')===selectedItem.g&&+el.getAttribute('data-p')===selectedItem.p)});
+    Array.prototype.forEach.call(bp.querySelectorAll('.plan-card.mixed'),function(el){el.classList.toggle('targetable',!!selectedItem&&+el.getAttribute('data-p')!==selectedItem.p)});
+  }
+  function fmtM(v){return (Math.round(v*10)/10).toFixed(1).replace('.',',')+' m'}
+  // Metros ocupados pela carga, conforme o modo de carregamento.
+  // Casado: cada fileira de 2 paletes lado a lado = 1,0 m.
+  // Bico: cada fileira de 2 paletes = 1,20 m.
+  // Cruzado: cada grupo de 4 paletes = 2,20 m (cada fileira de 2 = 1,10 m).
+  // Palete ímpar sobrando: o primeiro palete fica sozinho no início do veículo
+  // e ocupa 1,0 m, porque sozinho ele cabe no espaço de 1 metro.
+  function occupiedMeters(n,mode){
+    n=Math.max(0,Math.round(n));if(!n)return 0;
+    if(mode==='bico'){var pairs=Math.floor(n/2);return pairs*1.20+(n%2?1.00:0)}
+    if(mode==='cruzado'){var groups=Math.floor(n/4),rem=n%4,m=groups*2.20;if(rem===1)m+=1.00;else if(rem===2)m+=1.10;else if(rem===3)m+=2.10;return m}
+    return Math.ceil(n/2)*1.00;
+  }
+
+  function renderVehicle(total){
+    var key=$('#vehicleType').value,p=vehiclePresets[key]||vehiclePresets.carreta,cap=Math.max(1,integerQty($('#vehicleCapacity').value)),mode=$('#loadMode').value;
+    // Comprimento do veículo: capacidade em paletes ÷ 2 (28 paletes = 14 m; 14 paletes = 7 m).
+    var vehicleM=cap/2, occ=occupiedMeters(total,mode), freeM=vehicleM-occ, overM=Math.max(0,occ-vehicleM);
+    var filled=Math.min(total,cap),over=Math.max(0,total-cap),pctRaw=vehicleM?Math.round(occ/vehicleM*100):0,pct=Math.min(100,pctRaw);
+    var maxFit=0;while(maxFit<500&&occupiedMeters(maxFit+1,mode)<=vehicleM+0.0001)maxFit++;
+    var excessCount=Math.max(0,total-maxFit,over);
+    $('#topTruck').innerHTML=topTruckSVG(total,cap,mode,p[0],slotLabels);
+    $('#vehicleNameChip').textContent=p[0]+' · '+mode.toUpperCase()+' · '+fmtM(vehicleM);
+    $('#vehicleUseChip').textContent=fmt(total)+' de '+fmt(cap)+' paletes';
+    $('#mTotalSub').textContent=fmt(total)+' de '+fmt(cap)+' no veículo';
+    $('#occupancyBar').style.width=pct+'%';
+    $('#occupancyText').textContent=pctRaw+'% — '+fmtM(occ)+' / '+fmtM(vehicleM);
+    $('#vehicleMeters').textContent=fmtM(vehicleM);
+    $('#occupiedMeters').textContent=fmtM(occ);
+    if(overM>0){
+      $('#freeMetersLabel').textContent='Ocupação do veículo';
+      $('#freeMeters').textContent=pctRaw+'%';
+      $('#freeMetersBox').className='hot';
+    } else {
+      $('#freeMetersLabel').textContent='Comprimento livre';
+      $('#freeMeters').textContent=fmtM(Math.max(0,freeM));
+      $('#freeMetersBox').className='';
+    }
+    // Posições disponíveis contadas em metros, não em paletes: só cabe mais um
+    // palete se o comprimento que falta for suficiente para ele neste modo.
+    var available=Math.max(0,maxFit-total);
+    var a=$('#vehicleAlert');
+    if(overM>0||over>0){
+      a.className='vehicle-alert bad';
+      a.textContent=excessCount+' palete(s) fora do veículo — em vermelho na vista superior.';
+    } else if(available===0){
+      a.className='vehicle-alert warn';
+      a.textContent=freeM>0.001?('Veículo cheio neste modo: restam apenas '+fmtM(freeM)+' e não cabe mais nenhum palete.'):('Veículo totalmente ocupado: '+fmtM(occ)+' de '+fmtM(vehicleM)+'.');
+    } else {
+      a.className='vehicle-alert ok';a.textContent=fmtM(freeM)+' livre(s) no veículo ('+available+' posição(ões) disponíveis).';
+    }
+  }
+  function updateVehicle(){var p=vehiclePresets[$('#vehicleType').value];$('#vehicleCapacity').value=p[1];renderVehicle(integerQty($('#mTotalLoad').textContent))}
+
+  function parse(text){
+    var clean=text.replace(/\u00a0/g,' ').replace(/CX\s*\/\s*pallet/gi,'CX/pallet');
+    var freightMatch=clean.match(/(?:Ordem\s+de\s+Frete|Ordem\s+Frete|Transporte)\s*[:#-]?\s*(\d{10})/i)||clean.match(/LISTAGEM\s+DE\s+CARGA[\s\S]{0,100}?\b(6\d{9})\b/i);
+    freightOrder=freightMatch?freightMatch[1]:'';
+    $('#freightOrder').textContent=freightOrder||'Não identificada';
+    if(!/Grupo\s+de\s+Material/i.test(clean)) throw new Error('Cabeçalho "Grupo de Material" não encontrado.');
+    var lines=clean.split(/\r?\n/).map(function(line){return line.replace(/[ \t]+/g,' ').trim()}).filter(Boolean);
+    var found=[];pdfLoadPallets=0;
+    var palletRow=/^PALLET\s*PBR\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/i;
+    lines.forEach(function(line){var pm=line.match(palletRow);if(pm)pdfLoadPallets=Math.max(pdfLoadPallets,integerQty(pm[1]),integerQty(pm[7]))});
+    // UMV/UMB aceitam qualquer unidade de 1 a 4 letras (CX, PC, UN, KG, PAC, SC...):
+    // o LPO PAC FRACIONADO vinha com UMV PAC e era descartado pelo filtro.
+    var row=/^(.+?)\s+(\d[\d.]*,\d{3})\s+([A-Z]{1,4})\s+(\d[\d.]*,\d{3})\s+([A-Z]{1,4})\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/i;
+    lines.forEach(function(line){
+      var m=line.match(row);if(!m)return;
+      var group=m[1].trim().replace(/\s+/g,' ');
+      if(/\bPALLET(?:\s*PBR)?\b/i.test(group))return;
+      found.push({group:group,boxes:integerQty(m[2]),pdfPallets:integerQty(m[10]),capacity:integerQty(m[12])});
+    });
+    if(!found.length){
+      var section=clean.slice(clean.search(/Grupo\s+de\s+Material/i)).replace(/Cliente\s+0*\d+[\s\S]*$/i,'');
+      var header=/Grupo\s+de\s+Material\s+Qtde\s+UMV\s+Qtde\s+UMB\s+Peso\s+Volume\s+CHEP\s+PBR\s+Pallets\s+Caixa\s+CX\/pallet/i;
+      var compact=section.replace(header,' ').replace(/\s+/g,' ').trim();
+      var compactPallet=compact.match(/PALLET\s*PBR\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/i);
+      if(compactPallet)pdfLoadPallets=Math.max(integerQty(compactPallet[1]),integerQty(compactPallet[7]));
+      var global=/([A-ZÁÉÍÓÚÇ][A-ZÁÉÍÓÚÇ0-9 ._\/-]*?)\s+(\d[\d.]*,\d{3})\s+([A-Z]{1,4})\s+(\d[\d.]*,\d{3})\s+([A-Z]{1,4})\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)(?=\s+[A-ZÁÉÍÓÚÇ]|$)/gi,m;
+      while((m=global.exec(compact))){
+        var group=m[1].trim().replace(/\s+/g,' ');
+        var auxiliary=/\b\d{4,}\s+\d+\s+\d+\s+\d+\s+([A-ZÁÉÍÓÚÇ].*)$/i,aux=group.match(auxiliary);
+        if(aux)group=aux[1].trim();
+        if(!/\bPALLET(?:\s*PBR)?\b/i.test(group))found.push({group:group,boxes:integerQty(m[2]),pdfPallets:integerQty(m[10]),capacity:integerQty(m[12])});
+      }
+    }
+    if(!found.length) throw new Error('A tabela foi localizada, mas nenhuma linha principal de produto pôde ser reconhecida.');
+    // Linhas de detalhe (grupo + código): "BL 12X250ML 12572 0 1 0".
+    // Na coluna Pallets vem o total de paletes do grupo; o total de paletes
+    // por material (código) vem nas colunas CHEP/PBR — a coluna Pallets vem
+    // zerada nessas linhas. Só entram códigos com ao menos 1 palete.
+    var groupNames=found.map(function(g){return g.group});
+    lines.forEach(function(line){
+      var best='',bi=-1;
+      groupNames.forEach(function(name,i){if(line.indexOf(name+' ')===0&&name.length>best.length){best=name;bi=i}});
+      if(bi<0)return;
+      var dm=line.slice(best.length+1).match(/^([A-Z0-9][A-Z0-9\-]{3,})\s+((?:\d+\s*){2,4})$/i);
+      if(!dm)return;
+      var nums=dm[2].trim().split(/\s+/).map(function(n){return parseInt(n,10)});
+      var pallets=(nums[0]||0)+(nums[1]||0);
+      if(!(pallets>0))return;
+      var boxes=nums.length>3?(nums[3]||0):0;
+      var g=found[bi];
+      if(!g.codes)g.codes=[];
+      g.codes.push({code:dm[1],pallets:pallets,boxes:boxes});
+    });
+    rows.innerHTML='';found.forEach(add);calc();return found.length;
+  }
+
+  function readPdf(file){
+    if(!window.pdfjsLib) return Promise.reject(new Error('A biblioteca PDF.js não foi carregada. Verifique a internet ou instale-a localmente.'));
+    return file.arrayBuffer().then(function(data){return pdfjsLib.getDocument({data:data}).promise}).then(function(pdf){
+      var text='',chain=Promise.resolve();
+      for(var n=1;n<=pdf.numPages;n++){
+        (function(pageNum){
+          chain=chain.then(function(){return pdf.getPage(pageNum)}).then(function(page){return page.getTextContent().then(function(content){
+            var lineMap=new Map();
+            content.items.forEach(function(item){var y=Math.round(item.transform[5]);if(!lineMap.has(y))lineMap.set(y,[]);lineMap.get(y).push({x:item.transform[4],text:item.str})});
+            var pageLines=Array.from(lineMap.entries()).sort(function(a,b){return b[0]-a[0]}).map(function(entry){return entry[1].sort(function(a,b){return a.x-b.x}).map(function(i){return i.text}).join(' ').replace(/\s+/g,' ').trim()}).filter(Boolean);
+            text+='\n'+pageLines.join('\n');
+          })});
+        })(n);
+      }
+      return chain.then(function(){$('#rawText').value=text;return text});
+    });
+  }
+  function process(file){setStatus('Lendo '+file.name+'...');readPdf(file).then(function(text){var count=parse(text);setStatus(count+' grupo(s) de material identificado(s). Revise os dados antes de exportar.','ok')}).catch(function(e){setStatus(e.message,'bad')})}
+
+  $('#pdfFile').addEventListener('change',function(e){if(e.target.files[0])process(e.target.files[0])});
+  var drop=$('#drop');
+  ['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.add('active')})});
+  ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('active')})});
+  drop.addEventListener('drop',function(e){var f=e.dataTransfer.files[0];if(f&&f.type==='application/pdf')process(f);else setStatus('Selecione um arquivo PDF válido.','bad')});
+  $('#parseText').addEventListener('click',function(){try{var c=parse($('#rawText').value);setStatus(c+' grupo(s) identificado(s) no texto.','ok')}catch(e){setStatus(e.message,'bad')}});
+  $('#addRow').addEventListener('click',function(){add({group:'NOVO GRUPO'})});
+  // Montagem manual das sobras: toca no item, depois no palete de destino.
+  $('#buildPlan').addEventListener('click',function(e){
+    if(suppressClick){suppressClick=false;return}
+    var item=e.target.closest?e.target.closest('.plan-item'):null;
+    if(item){
+      var p=+item.getAttribute('data-p'),g=item.getAttribute('data-g');
+      if(selectedItem&&selectedItem.p===p&&selectedItem.g===g){selectedItem=null;$('#planMsg').textContent=''}
+      else{selectedItem={p:p,g:g};$('#planMsg').textContent='Agora toque no palete de destino.'}
+      updateSelectionUI();return;
+    }
+    var card=e.target.closest?e.target.closest('.plan-card.mixed'):null;
+    if(card&&selectedItem){
+      var dest=+card.getAttribute('data-p');
+      if(dest===selectedItem.p){selectedItem=null;$('#planMsg').textContent='';updateSelectionUI();return}
+      snapshotManual();
+      var src=manualMixed[selectedItem.p],it=null;
+      src.items.forEach(function(x){if(x.group===selectedItem.g)it=x});
+      var tgt=manualMixed[dest];
+      if(!it||!tgt){selectedItem=null;updateSelectionUI();return}
+      if(tgt.used+it.ratio>1.02+0.0001){$('#planMsg').textContent='Não cabe no palete '+(dest+1)+' — ficaria '+Math.round((tgt.used+it.ratio)*100)+'% de ocupação.';return}
+      src.items=src.items.filter(function(x){return x!==it});src.used-=it.ratio;
+      tgt.items.push(it);tgt.used+=it.ratio;
+      if(!src.items.length)manualMixed.splice(selectedItem.p,1);
+      selectedItem=null;$('#planMsg').textContent='';calc();
+    }
+  });
+  // Arrastar: funciona com mouse e com o dedo no celular. Um toque sem
+  // arrastar continua sendo seleção (o click cuida disso). Arrastar para
+  // outro palete move o item; arrastar sobre um item do mesmo palete muda
+  // a ordem das camadas (base / por cima / topo).
+  var drag=null;
+  function dragCleanup(){if(drag&&drag.clone)drag.clone.remove();if(drag&&drag.src)drag.src.classList.remove('dragging');Array.prototype.forEach.call(document.querySelectorAll('.plan-item.drop-before'),function(el){el.classList.remove('drop-before')});drag=null;updateSelectionUI()}
+  function onDragMove(e){
+    if(!drag)return;drag.x=e.clientX;drag.y=e.clientY;
+    if(!drag.active&&Math.hypot(drag.x-drag.x0,drag.y-drag.y0)>10){
+      drag.active=true;drag.src.classList.add('dragging');
+      drag.clone=document.createElement('div');drag.clone.className='drag-clone';drag.clone.textContent=drag.src.textContent;document.body.appendChild(drag.clone);
+      selectedItem={p:drag.p,g:drag.g};updateSelectionUI();
+    }
+    if(drag.active&&drag.clone){
+      drag.clone.style.left=drag.x+'px';drag.clone.style.top=drag.y+'px';
+      Array.prototype.forEach.call(document.querySelectorAll('.plan-item.drop-before'),function(el){el.classList.remove('drop-before')});
+      if(document.elementFromPoint){var under=document.elementFromPoint(drag.x,drag.y);var t=under&&under.closest?under.closest('.plan-item'):null;if(t&&t!==drag.src)t.classList.add('drop-before')}
+    }
+  }
+  function onDragCancel(){document.removeEventListener('pointermove',onDragMove);if(drag&&drag.active)suppressClick=true;dragCleanup()}
+  function onDragUp(e){
+    document.removeEventListener('pointermove',onDragMove);
+    if(!drag)return;
+    var wasActive=drag.active,g=drag.g,fromP=drag.p;
+    var target=e.target.closest?e.target.closest('.plan-item,.plan-card.mixed'):null;
+    dragCleanup();
+    if(!wasActive)return; // foi só um toque: o click cuida da seleção
+    suppressClick=true;
+    if(!target)return;
+    var card=target.closest('.plan-card.mixed');if(!card)return;
+    var dest=+card.getAttribute('data-p');
+    snapshotManual();
+    var src=manualMixed[fromP],it=null;
+    src.items.forEach(function(x){if(x.group===g)it=x});
+    var tgt=manualMixed[dest];if(!it||!tgt)return;
+    var beforeItem=target.classList&&target.classList.contains('plan-item')?target.getAttribute('data-g'):null;
+    if(dest===fromP){
+      src.items=src.items.filter(function(x){return x!==it});
+      if(beforeItem&&beforeItem!==g){var idx=-1;src.items.forEach(function(x,i){if(x.group===beforeItem)idx=i});if(idx>=0)src.items.splice(idx,0,it);else src.items.push(it)}
+      else src.items.push(it);
+    } else {
+      if(tgt.used+it.ratio>1.02+0.0001){$('#planMsg').textContent='Não cabe no palete '+(dest+1)+' — ficaria '+Math.round((tgt.used+it.ratio)*100)+'% de ocupação.';return}
+      src.items=src.items.filter(function(x){return x!==it});src.used-=it.ratio;
+      if(beforeItem){var idx2=-1;tgt.items.forEach(function(x,i){if(x.group===beforeItem)idx2=i});if(idx2>=0)tgt.items.splice(idx2,0,it);else tgt.items.push(it)}
+      else tgt.items.push(it);
+      tgt.used+=it.ratio;
+      if(!src.items.length)manualMixed.splice(fromP,1);
+    }
+    selectedItem=null;$('#planMsg').textContent='';calc();
+  }
+  $('#buildPlan').addEventListener('pointerdown',function(e){
+    var item=e.target.closest?e.target.closest('.plan-item'):null;if(!item)return;
+    drag={g:item.getAttribute('data-g'),p:+item.getAttribute('data-p'),src:item,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,active:false,clone:null};
+    document.addEventListener('pointermove',onDragMove);
+    document.addEventListener('pointerup',onDragUp,{once:true});
+    document.addEventListener('pointercancel',onDragCancel,{once:true});
+  });
+  $('#addMixedPallet').addEventListener('click',function(){snapshotManual();manualMixed.push({used:0,items:[]});calc();setStatus('Palete vazio criado. Toque em um item para movê-lo para ele.')});
+  $('#resetPlan').addEventListener('click',function(){manualMixed=null;selectedItem=null;$('#planMsg').textContent='';calc()});
+  $('#printBtn').addEventListener('click',function(){window.print()});
+  $('#clearBtn').addEventListener('click',function(){pdfLoadPallets=0;freightOrder='';$('#freightOrder').textContent='Não identificada';rows.innerHTML='';$('#rawText').value='';$('#pdfFile').value='';calc();setStatus('Dados limpos. Selecione outro PDF.')});
+  $('#vehicleType').addEventListener('change',updateVehicle);
+  $('#loadMode').addEventListener('change',function(){renderVehicle(integerQty($('#mTotalLoad').textContent))});
+  $('#vehicleCapacity').addEventListener('input',function(){renderVehicle(integerQty($('#mTotalLoad').textContent))});
+  $('#exportCsv').addEventListener('click',function(){
+    var out=[['Identificação','Ordem de Frete',freightOrder],[],['Resumo','Volume total',Number($('#mBoxes').textContent.replace(/\./g,''))],['Resumo','Total de paletes na carga',integerQty($('#mTotalLoad').textContent)],['Resumo','Modo de carregamento',$('#loadMode').value],['Resumo','Comprimento do veículo (m)',fmtM(Math.max(1,integerQty($('#vehicleCapacity').value))/2)],['Resumo','Comprimento ocupado (m)',fmtM(occupiedMeters(integerQty($('#mTotalLoad').textContent),$('#loadMode').value))],[],['Grupo de Material','Qtde Caixas','CX/pallet','Paletes Completos','Caixas Restantes','Posicoes no Veiculo','Pallets PDF','Codigos paletes completos']];
+    Array.prototype.forEach.call(rows.children,function(tr){var b=integerQty(tr.querySelector('[data-k="boxes"]').value),c=integerQty(tr.querySelector('[data-k="capacity"]').value),ps=c&&b?Math.ceil(b/c):0,fcDiv=tr.querySelector('.full-codes'),fcDisp=fcDiv?fcDiv.textContent.replace(/^Códigos com palete completo: /,''):'';out.push([tr.querySelector('[data-k="group"]').value,b,c,tr.querySelector('[data-o="full"]').textContent,tr.querySelector('[data-o="remain"]').textContent,ps,integerQty(tr.querySelector('[data-k="pdfPallets"]').value),fcDisp])});
+    var csv='\ufeff'+out.map(function(r){return r.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(';')}).join('\r\n');
+    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='paletizacao.csv';a.click();URL.revokeObjectURL(a.href);
+  });
+  window.addEventListener('error',function(e){setStatus('Erro na página: '+(e.message||'desconhecido'),'bad')});
+  renderVehicle(0);
+})();
+</script>
+</body>
+</html>
