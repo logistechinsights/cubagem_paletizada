@@ -77,6 +77,13 @@ td:first-child input{text-align:left;min-width:170px}
 .truck-stage{background:linear-gradient(180deg,#F2F5F2,#E8EEF0);border:1px solid #94ADBD;border-radius:16px;padding:14px;overflow-x:auto;margin-top:12px}
 .truck-stage h3{margin:2px 0;font-size:13px;letter-spacing:.07em;text-transform:uppercase;color:#7098AC}
 .truck-stage p{margin:0 0 8px;font-size:12.5px;color:#7098AC}
+#topTruck svg [data-pallet]{cursor:pointer}
+#topTruck svg [data-pallet],#topTruck svg [data-pallet] *{touch-action:none}
+#topTruck svg g.selected>rect:first-child{stroke:#F26A27;stroke-width:3}
+#topTruck svg g.dragging{opacity:.45}
+.truck-tools{display:flex;gap:6px;margin:10px 0 4px}
+.truck-tools button{padding:7px 14px;font-size:13px;font-weight:700;border:1px solid #94ADBD;border-radius:99px;background:#F2F5F2;color:#173B53;cursor:pointer}
+.truck-tools button.active{background:#173B53;color:#fff;border-color:#173B53}
 .truck-svg{display:block;width:100%;min-width:720px;height:auto}
 .truck-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px;font-size:12.5px;color:var(--muted);font-weight:600}
 .truck-legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
@@ -114,7 +121,7 @@ textarea{width:100%;min-height:145px;border:1px solid var(--border);border-radiu
 @media print{
 *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 html,body{background:#fff!important;font-size:9px!important}
-.hero,.upload-card,.actions,.plan-actions,.remove-col,details,.vehicle-controls,.truck-legend{display:none!important}
+.hero,.upload-card,.actions,.plan-actions,.remove-col,details,.vehicle-controls,.truck-legend,.truck-hint,.truck-tools{display:none!important}
 main{max-width:none!important;margin:0!important;padding:0!important}
 #resultArea{display:block!important}
 .card{box-shadow:none!important;border:1px solid #94ADBD!important;border-radius:8px!important;padding:8px!important;margin:0 0 7px!important;break-inside:avoid}
@@ -187,8 +194,11 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
         <div><span>Comprimento ocupado</span><strong id="occupiedMeters">0,0 m</strong></div>
         <div id="freeMetersBox"><span id="freeMetersLabel">Comprimento livre</span><strong id="freeMeters">14,0 m</strong></div>
       </div>
-      <div class="truck-stage"><h3>Posições — vista superior</h3><div id="topTruck"></div>
-      <div class="truck-legend"><span><i style="background:#7098AC;border:1px solid #173B53"></i>Ocupada</span><span><i style="background:#fff;border:1px solid #94ADBD"></i>Livre</span><span><i style="background:#B87C88;border:1px solid #B87C88"></i>Fora do veículo</span><span><i style="background:#DCE3E6;border:1px solid #7098AC"></i>Não cabe neste modo</span></div>
+      <div class="truck-stage"><h3>Posições — vista superior</h3>
+      <div id="topTruck"></div>
+      <div class="truck-legend"><span><i style="background:#7098AC;border:1px solid #173B53"></i>Palete no veículo</span><span><i style="background:#B87C88;border:1px solid #B87C88"></i>Fora do veículo</span></div>
+      <p id="truckHint" class="small truck-hint" style="margin:8px 0 0">Arraste um palete para qualquer lugar do caminhão — ele fica onde você soltar. Ou toque num palete e depois no lugar onde ele vai ficar.</p>
+      <div class="plan-actions" style="margin-top:6px"><button id="resetLayout" class="secondary" type="button" style="display:none">Voltar para arranjo automático</button></div>
       </div>
       </div>
       <div id="vehicleAlert" class="vehicle-alert ok">Carregue um PDF para visualizar.</div>
@@ -227,60 +237,171 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
   var manualMixed=null, manualSig='', lastAutoMixed=[], lastSig='', selectedItem=null, suppressClick=false;
   function setStatus(msg,type){status.textContent=msg;status.className='status '+(type||'')}
 
+  // Espaço livre no caminhão: o baú é uma grade de 2 fileiras x nCols colunas
+  // (nCols = capacidade ÷ 2, arredondado para cima). Cada quadradinho é uma
+  // célula que pode ter 1 palete ou estar vazia — o usuário coloca o palete
+  // onde quiser, inclusive deixando o começo vazio e os 3 primeiros no meio,
+  // ou 3 solteiros no final. Cada coluna tem um modo — C casado (1,0 m),
+  // B bico (1,2 m) ou X cruzado (1,1 m) — que vale quando ela tem 2 paletes;
+  // com 0 ou 1 palete a coluna ocupa 1,0 m, e um palete sozinho numa coluna é
+  // desenhado centralizado, como solteiro. null = arranjo automático.
+  // ---------- Espaço livre no caminhão ----------
+  // Cada palete tem uma posição livre (x,y) = canto superior esquerdo, em
+  // unidades do desenho. Não há grade nem quadradinho: o palete fica onde o
+  // usuário soltar, inclusive no meio, entre as fileiras ou encostado na
+  // borda. O baú é um retângulo livre; os metros são calculados pela coluna
+  // onde cai o centro de cada palete (a mesma conta de antes, só que a coluna
+  // vem da posição livre, não de uma célula).
+  var TRUCK={sw:56,sh:60,g:9,bx:118,by:54,bh:153};
+  var manualPos=null;
+  var selectedPallet=null, suppressTruckClick=false;
+  function nColsFor(cap){return Math.max(1,Math.ceil(cap/2))}
+  function cargoW(nCols){return Math.max(460,nCols*(TRUCK.sw+TRUCK.g)+26)}
+  function modeMeters(mode){return mode==='bico'?1.20:(mode==='cruzado'?1.10:1.00)}
+  // Posição (x,y) da célula (coluna ci, fileira row) no automático.
+  function cellXY(ci,row){return {x:TRUCK.bx+13+ci*(TRUCK.sw+TRUCK.g), y:TRUCK.by+12+row*(TRUCK.sh+TRUCK.g)}}
+  // Ordem em que os paletes preenchem o automático. Se par, em pares a partir
+  // da frente. Se ímpar, o primeiro palete (sozinho) vai no início (primeira
+  // coluna), centralizado na largura — no meio do veículo, ocupando o lugar
+  // de dois paletes — e os pares preenchem as colunas seguintes, em ordem.
+  // O comprimento ocupado não muda.
+  function autoPos(total,nCols){
+    var pos=[], i;
+    if(total%2===1&&total>0){
+      var firstX=TRUCK.bx+13, firstY=Math.round(TRUCK.by+(TRUCK.bh-TRUCK.sh)/2);
+      pos.push({x:firstX,y:firstY});
+      var k=1;
+      for(i=1;i<nCols&&k<total;i++){
+        var c0=cellXY(i,0), c1=cellXY(i,1);
+        pos.push({x:c0.x,y:c0.y}); k++;
+        if(k<total){pos.push({x:c1.x,y:c1.y}); k++}
+      }
+      while(pos.length<total)pos.push(null);
+    } else {
+      for(i=0;i<nCols;i++){var a=cellXY(i,0), b=cellXY(i,1);pos.push({x:a.x,y:a.y});pos.push({x:b.x,y:b.y})}
+      pos=pos.slice(0,total);
+      while(pos.length<total)pos.push(null);
+    }
+    return pos;
+  }
+  function validPos(pos,total,nCols){
+    if(!pos||pos.length!==total)return false;
+    for(var i=0;i<pos.length;i++){var v=pos[i];if(v!==null&&(typeof v!=='object'||!isFinite(v.x)||!isFinite(v.y)))return false}
+    return true;
+  }
+  function resetTruckManual(){manualPos=null;selectedPallet=null}
+  function currentPos(total,nCols){
+    if(validPos(manualPos,total,nCols))return manualPos;
+    return autoPos(total,nCols);
+  }
+  // Prende a posição dentro do baú (o palete inteiro tem que caber).
+  function clampPos(x,y,nCols){
+    var bw=cargoW(nCols);
+    return {x:Math.max(TRUCK.bx,Math.min(TRUCK.bx+bw-TRUCK.sw,x)), y:Math.max(TRUCK.by,Math.min(TRUCK.by+TRUCK.bh-TRUCK.sh,y))};
+  }
+  // Coloca o palete na posição (x,y): ele fica exatamente onde soltar, sem
+  // encaixe em quadrado e sem trocar com outro (pode até ficar por cima).
+  // Alinhamento automático ao soltar: se o palete cair perto de uma fileira
+  // (em cima, no meio ou embaixo) ou de uma coluna, ele encaixa certinho
+  // nela; se cair no meio, longe de fileira e coluna, fica onde soltou.
+  function snapPos(x,y,nCols){
+    var tol=15;
+    var rows=[TRUCK.by+12, Math.round(TRUCK.by+(TRUCK.bh-TRUCK.sh)/2), TRUCK.by+12+TRUCK.sh+TRUCK.g];
+    var bestY=y, bestDY=1e9, r;
+    for(r=0;r<rows.length;r++){var dy=Math.abs(y-rows[r]); if(dy<bestDY){bestDY=dy; bestY=rows[r]}}
+    if(bestDY<=tol)y=bestY;
+    var bestX=x, bestDX=1e9, k;
+    for(k=0;k<nCols;k++){var cx=TRUCK.bx+13+k*(TRUCK.sw+TRUCK.g); var dx=Math.abs(x-cx); if(dx<bestDX){bestDX=dx; bestX=cx}}
+    if(bestDX<=tol)x=bestX;
+    return {x:x,y:y};
+  }
+  function movePallet(palletIdx,x,y,total,nCols){
+    var pos=currentPos(total,nCols).slice();
+    var c=clampPos(x,y,nCols);
+    var sn=snapPos(c.x,c.y,nCols);
+    pos[palletIdx]={x:Math.round(sn.x),y:Math.round(sn.y)};
+    manualPos=pos;
+  }
+  // Metros do arranjo livre. A coluna de cada palete é a coluna onde cai o
+  // centro dele; uma coluna vale 1,0 m com 0 ou 1 palete e o modo dela com 2
+  // paletes. O comprimento ocupado vai até a última coluna com palete (vazios
+  // no meio contam, porque o espaço fica reservado). Os paletes fora são os
+  // que não cabem no comprimento (tirados de trás para frente, pelo maior
+  // centro x) e os sem posição.
+  function freeMetrics(pos,vehicleM,total,nCols,mode){
+    var mm=modeMeters(mode), n=nCols, cnt=[], i;
+    for(i=0;i<n;i++)cnt.push(0);
+    function colOf(p){var cx=p.x+TRUCK.sw/2, c=Math.floor((cx-(TRUCK.bx+13))/(TRUCK.sw+TRUCK.g));if(c<0)c=0;if(c>=n)c=n-1;return c}
+    var placed=[];
+    for(i=0;i<total;i++){var p=pos[i];if(p!==null&&p!==undefined){placed.push(i);cnt[colOf(p)]++}}
+    function lenTo(cnts){var lo=-1,s=0;for(var a=0;a<n;a++)if(cnts[a]>0)lo=a;for(var b=0;b<=lo;b++)s+=cnts[b]>=2?mm:1.00;return lo>=0?s:0}
+    var lastOcc=-1;
+    for(i=0;i<n;i++)if(cnt[i]>0)lastOcc=i;
+    var occ=lenTo(cnt);
+    var outside=[];
+    for(i=0;i<total;i++)if(pos[i]===null||pos[i]===undefined)outside.push(i);
+    var byX=placed.slice().sort(function(a,b){return (pos[b].x+TRUCK.sw/2)-(pos[a].x+TRUCK.sw/2)});
+    var idx=0, occSim=occ, cntSim=cnt.slice();
+    while(occSim>vehicleM+0.0001&&idx<byX.length){
+      var it=byX[idx++];
+      outside.push(it);
+      cntSim[colOf(pos[it])]--;
+      occSim=lenTo(cntSim);
+    }
+    var freeM=Math.max(0,vehicleM-occ);
+    var pairs=Math.floor(freeM/mm), rem=freeM-pairs*mm;
+    var avail=pairs*2+(rem>=1.0?1:0);
+    return {occ:occ,excess:outside.length,avail:avail,outside:outside,colCount:cnt,lastOcc:lastOcc};
+  }
+  // Converte um ponto da tela (clientX/Y) para o ponto no desenho (SVG).
+  function svgPoint(clientX,clientY){
+    var svg=document.querySelector('#topTruck svg');
+    if(!svg||typeof clientX!=='number'||typeof clientY!=='number')return null;
+    var r=svg.getBoundingClientRect();
+    if(!r||!r.width||!r.height)return null;
+    var vba=(svg.getAttribute('viewBox')||'').split(/\s+/);
+    var vw=+vba[2]||0, vh=+vba[3]||0;
+    if(!vw||!vh)return null;
+    var scale=Math.min(r.width/vw,r.height/vh);
+    if(!scale)return null;
+    var ox=r.left+(r.width-vw*scale)/2, oy=r.top+(r.height-vh*scale)/2;
+    return {x:(clientX-ox)/scale, y:(clientY-oy)/scale};
+  }
+
   /* ---------- Vista superior: caminhão visto de cima ---------- */
-  function topTruckSVG(total,cap,mode,label,slotLabels){
+  // O baú é um retângulo livre, sem grade nem quadradinhos: cada palete é
+  // desenhado na sua posição (x,y). Palete fora do veículo vai para a área
+  // vermelha, à direita do baú.
+  function topTruckSVG(total,cap,mode,label,slotLabels,pos,m,manual,selectedPallet){
     slotLabels=slotLabels||[];
-    var rws=2, cols=Math.ceil(cap/rws), sw=56, sh=60, g=9, bx=118, by=54;
-    // Total ímpar: o primeiro palete fica solteiro no meio da primeira coluna
-    // (centralizado na largura do baú) e ocupa a posição de dois paletes, por
-    // isso os demais formam duplas (2,3), (4,5)... e as posições livres são
-    // numeradas a partir de total+2.
-    var oddSingle=total%2===1&&total>0;
-    var bw=Math.max(460,cols*(sw+g)+26), bh=153, w=bx+bw+36, h=by+bh+52, slots='';
-    // Paletes que não cabem no comprimento do veículo (em metros): quantos
-    // cabem no máximo e quantos sobram para fora do baú, em vermelho.
-    var maxFit=0;while(maxFit<500&&occupiedMeters(maxFit+1,mode)<=cap/2+0.0001)maxFit++;
-    var excess=Math.max(0,total-maxFit), excessCols=Math.ceil(excess/rws), excessSlots='';
+    var nCols=nColsFor(cap), rws=2, sw=TRUCK.sw, sh=TRUCK.sh, g=TRUCK.g, bx=TRUCK.bx, by=TRUCK.by, bh=TRUCK.bh;
+    var bw=cargoW(nCols), w=bx+bw+36, h=by+bh+52, slots='';
+    var outSet={};m.outside.forEach(function(p){outSet[p]=true});
+    var excess=m.outside.length, excessCols=Math.ceil(excess/rws), excessSlots='';
     if(excess>0)w+=excessCols*(sw+g)+24;
-    for(var j=0;j<excess;j++){
-      var p=maxFit+j, exCol=Math.floor(j/rws), exRow=j%rws, ex=bx+bw+16+exCol*(sw+g), ey=by+12+exRow*(sh+g);
-      excessSlots+='<g><rect x="'+ex+'" y="'+ey+'" width="'+sw+'" height="'+sh+'" rx="9" fill="url(#palletOut)" stroke="#B87C88" stroke-width="2"/>'
+    m.outside.forEach(function(p,j){
+      var exCol=Math.floor(j/rws), exRow=j%rws, ex=bx+bw+16+exCol*(sw+g), ey=by+12+exRow*(sh+g);
+      excessSlots+='<g data-pallet="'+p+'"'+(p===selectedPallet?' class="selected"':'')+'><rect x="'+ex+'" y="'+ey+'" width="'+sw+'" height="'+sh+'" rx="9" fill="url(#palletOut)" stroke="#B87C88" stroke-width="2"/>'
       +'<rect x="'+(ex+8)+'" y="'+(ey+7)+'" width="'+(sw-16)+'" height="19" rx="4" fill="#F3D9DE" opacity=".92"/>'
       +'<text x="'+(ex+sw/2)+'" y="'+(ey+20)+'" text-anchor="middle" font-size="8" font-weight="800" fill="#7C4A55">'+esc(slotLabels[p]||'')+'</text>'
       +'<text x="'+(ex+sw/2)+'" y="'+(ey+sh-8)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">'+(p+1)+'</text></g>';
+    });
+    // Paletes dentro do baú, cada um na sua posição livre. O selecionado é
+    // desenhado por último (fica por cima, se houver sobreposição).
+    function palletRect(p,x,y){
+      var sel=(p===selectedPallet)?' class="selected"':'';
+      return '<g data-pallet="'+p+'"'+sel+'><rect x="'+x+'" y="'+y+'" width="'+sw+'" height="'+sh+'" rx="9" fill="url(#palletOn)" stroke="#173B53" stroke-width="2"/>'
+      +'<rect x="'+(x+8)+'" y="'+(y+7)+'" width="'+(sw-16)+'" height="19" rx="4" fill="#F2F5F2" opacity=".92"/>'
+      +'<text x="'+(x+sw/2)+'" y="'+(y+20)+'" text-anchor="middle" font-size="8" font-weight="800" fill="#173B53">'+esc(slotLabels[p]||'')+'</text>'
+      +'<text x="'+(x+sw/2)+'" y="'+(y+sh-8)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">'+(p+1)+'</text></g>';
     }
-    for(var i=0;i<cap;i++){
-      // O solteiro ocupa as posições 1 e 2, por isso o último índice não é
-      // desenhado e as posições livres são numeradas a partir de total+2.
-      if(oddSingle&&i===cap-1)continue;
-      var s=i+1, c, r, on=i<total, num=s;
-      if(oddSingle){
-        if(s===1){c=0;r=0}
-        else if(s<=total){c=Math.floor(s/2);r=s%2}
-        else{c=Math.floor(s/2);r=s%2;num=s+1}
-      } else {c=Math.floor(i/rws);r=i%rws}
-      var x=bx+13+c*(sw+g), y=by+12+r*(sh+g);
-      if(oddSingle&&s===1)y=by+12+(sh+g)/2;
-      var blocked=i>=maxFit;
-      if(blocked){
-        slots+='<g><rect x="'+x+'" y="'+y+'" width="'+sw+'" height="'+sh+'" rx="9" fill="#DCE3E6" stroke="#7098AC" stroke-width="1.5" stroke-dasharray="5 4"/>'
-        +'<line x1="'+(x+12)+'" y1="'+(y+14)+'" x2="'+(x+sw-12)+'" y2="'+(y+sh-14)+'" stroke="#7098AC" stroke-width="2.5"/>'
-        +'<line x1="'+(x+sw-12)+'" y1="'+(y+14)+'" x2="'+(x+12)+'" y2="'+(y+sh-14)+'" stroke="#7098AC" stroke-width="2.5"/>'
-        +'<text x="'+(x+sw/2)+'" y="'+(y+sh-8)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#7098AC">'+num+'</text></g>';
-      } else if(on){
-        slots+='<g><rect x="'+x+'" y="'+y+'" width="'+sw+'" height="'+sh+'" rx="9" fill="url(#palletOn)" stroke="#173B53" stroke-width="2"/>'
-        +'<rect x="'+(x+8)+'" y="'+(y+7)+'" width="'+(sw-16)+'" height="19" rx="4" fill="#F2F5F2" opacity=".92"/>'
-        +'<text x="'+(x+sw/2)+'" y="'+(y+20)+'" text-anchor="middle" font-size="8" font-weight="800" fill="#173B53">'+esc(slotLabels[i]||'')+'</text>'
-        +'<text x="'+(x+sw/2)+'" y="'+(y+sh-8)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">'+num+'</text></g>';
-      } else {
-        slots+='<g><rect x="'+x+'" y="'+y+'" width="'+sw+'" height="'+sh+'" rx="9" fill="#F2F5F2" stroke="#94ADBD" stroke-width="1.5" stroke-dasharray="5 4"/>'
-        +'<text x="'+(x+sw/2)+'" y="'+(y+sh/2+5)+'" text-anchor="middle" font-size="13" font-weight="800" fill="#7098AC">'+num+'</text></g>';
-      }
+    for(var i=0;i<total;i++){
+      var pp=pos[i];
+      if(pp!==null&&pp!==undefined&&!outSet[i]&&i!==selectedPallet)slots+=palletRect(i,pp.x,pp.y);
     }
-    // Capacidade ímpar com total ímpar: sobra uma célula vazia no fim do baú.
-    if(oddSingle&&cap%2===1){
-      var qx=bx+13+(cols-1)*(sw+g), qy=by+12+(sh+g);
-      slots+='<g><rect x="'+qx+'" y="'+qy+'" width="'+sw+'" height="'+sh+'" rx="9" fill="#F2F5F2" stroke="#94ADBD" stroke-width="1.5" stroke-dasharray="5 4"/></g>';
+    if(selectedPallet!==null&&selectedPallet<total){
+      var sp=pos[selectedPallet];
+      if(sp!==null&&sp!==undefined&&!outSet[selectedPallet])slots+=palletRect(selectedPallet,sp.x,sp.y);
     }
     var cabX=bx-78, cabW=72, wheels='';
     [0.16,0.30,0.72,0.88].forEach(function(f){
@@ -295,7 +416,7 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
     +'<linearGradient id="palletOn" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7098AC"/><stop offset="1" stop-color="#173B53"/></linearGradient>'
     +'<linearGradient id="palletOut" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B87C88"/><stop offset="1" stop-color="#9C6B77"/></linearGradient>'
     +'<linearGradient id="glassTop" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#94ADBD"/><stop offset="1" stop-color="#7098AC"/></linearGradient></defs>'
-    +'<text x="'+cxMid+'" y="20" text-anchor="middle" font-size="11" font-weight="800" fill="#7098AC" letter-spacing="1">VISTA SUPERIOR  \u2022  '+esc(label.toUpperCase())+'  \u2022  '+esc(mode.toUpperCase())+'</text>'
+    +'<text x="'+cxMid+'" y="20" text-anchor="middle" font-size="11" font-weight="800" fill="#7098AC" letter-spacing="1">VISTA SUPERIOR  \u2022  '+esc(label.toUpperCase())+'  \u2022  '+esc((manual?'manual':mode).toUpperCase())+'</text>'
     +'<rect x="'+(cabX-4)+'" y="'+(by+4)+'" width="'+(cabW+bw+14)+'" height="'+(bh+6)+'" rx="18" fill="#173B53" opacity=".07"/>'
     +'<rect x="'+bx+'" y="'+by+'" width="'+bw+'" height="'+bh+'" rx="16" fill="url(#cargoTop)" stroke="#7098AC" stroke-width="2"/>'
     +'<rect x="'+(bx+5)+'" y="'+(by+5)+'" width="'+(bw-10)+'" height="'+(bh-10)+'" rx="12" fill="none" stroke="#94ADBD" stroke-width="1"/>'
@@ -319,8 +440,8 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
     var tr=document.createElement('tr');
     tr.innerHTML='<td><input data-k="group" value="'+esc(data.group||'')+'"><input type="hidden" data-k="pdfPallets" value="'+integerQty(data.pdfPallets)+'"><input type="hidden" data-k="fullCodes" value="'+esc(codesTxt)+'"><input type="hidden" data-k="codePallets" value="'+codePallets+'">'+codesHtml+'</td><td><input data-k="boxes" inputmode="numeric" value="'+integerQty(data.boxes)+'"></td><td><input data-k="capacity" inputmode="numeric" value="'+integerQty(data.capacity)+'"></td><td data-o="full">0</td><td data-o="remain">0</td><td class="remove-col"><button type="button" class="danger del">Excluir</button></td>';
     rows.appendChild(tr);
-    tr.querySelectorAll('input').forEach(function(i){i.addEventListener('input',calc)});
-    tr.querySelector('.del').addEventListener('click',function(){tr.remove();calc()});
+    tr.querySelectorAll('input').forEach(function(i){i.addEventListener('input',function(){resetTruckManual();calc()})});
+    tr.querySelector('.del').addEventListener('click',function(){tr.remove();resetTruckManual();calc()});
     calc();
   }
 
@@ -402,28 +523,20 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
     Array.prototype.forEach.call(bp.querySelectorAll('.plan-card.mixed'),function(el){el.classList.toggle('targetable',!!selectedItem&&+el.getAttribute('data-p')!==selectedItem.p)});
   }
   function fmtM(v){return (Math.round(v*10)/10).toFixed(1).replace('.',',')+' m'}
-  // Metros ocupados pela carga, conforme o modo de carregamento.
-  // Casado: cada fileira de 2 paletes lado a lado = 1,0 m.
-  // Bico: cada fileira de 2 paletes = 1,20 m.
-  // Cruzado: cada grupo de 4 paletes = 2,20 m (cada fileira de 2 = 1,10 m).
-  // Palete ímpar sobrando: o primeiro palete fica sozinho no início do veículo
-  // e ocupa 1,0 m, porque sozinho ele cabe no espaço de 1 metro.
-  function occupiedMeters(n,mode){
-    n=Math.max(0,Math.round(n));if(!n)return 0;
-    if(mode==='bico'){var pairs=Math.floor(n/2);return pairs*1.20+(n%2?1.00:0)}
-    if(mode==='cruzado'){var groups=Math.floor(n/4),rem=n%4,m=groups*2.20;if(rem===1)m+=1.00;else if(rem===2)m+=1.10;else if(rem===3)m+=2.10;return m}
-    return Math.ceil(n/2)*1.00;
-  }
 
   function renderVehicle(total){
     var key=$('#vehicleType').value,p=vehiclePresets[key]||vehiclePresets.carreta,cap=Math.max(1,integerQty($('#vehicleCapacity').value)),mode=$('#loadMode').value;
     // Comprimento do veículo: capacidade em paletes ÷ 2 (28 paletes = 14 m; 14 paletes = 7 m).
-    var vehicleM=cap/2, occ=occupiedMeters(total,mode), freeM=vehicleM-occ, overM=Math.max(0,occ-vehicleM);
-    var filled=Math.min(total,cap),over=Math.max(0,total-cap),pctRaw=vehicleM?Math.round(occ/vehicleM*100):0,pct=Math.min(100,pctRaw);
-    var maxFit=0;while(maxFit<500&&occupiedMeters(maxFit+1,mode)<=vehicleM+0.0001)maxFit++;
-    var excessCount=Math.max(0,total-maxFit,over);
-    $('#topTruck').innerHTML=topTruckSVG(total,cap,mode,p[0],slotLabels);
-    $('#vehicleNameChip').textContent=p[0]+' · '+mode.toUpperCase()+' · '+fmtM(vehicleM);
+    var nCols=nColsFor(cap);
+    var pos=currentPos(total,nCols);
+    var manual=validPos(manualPos,total,nCols);
+    if(selectedPallet!==null&&selectedPallet>=total)selectedPallet=null;
+    var vehicleM=cap/2, m=freeMetrics(pos,vehicleM,total,nCols,mode);
+    var occ=m.occ, freeM=vehicleM-occ, overM=Math.max(0,occ-vehicleM);
+    var pctRaw=vehicleM?Math.round(occ/vehicleM*100):0,pct=Math.min(100,pctRaw);
+    var available=m.avail, excessCount=m.excess;
+    $('#topTruck').innerHTML=topTruckSVG(total,cap,mode,p[0],slotLabels,pos,m,manual,selectedPallet);
+    $('#vehicleNameChip').textContent=p[0]+' · '+(manual?'MANUAL':mode.toUpperCase())+' · '+fmtM(vehicleM);
     $('#vehicleUseChip').textContent=fmt(total)+' de '+fmt(cap)+' paletes';
     $('#mTotalSub').textContent=fmt(total)+' de '+fmt(cap)+' no veículo';
     $('#occupancyBar').style.width=pct+'%';
@@ -439,23 +552,25 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
       $('#freeMeters').textContent=fmtM(Math.max(0,freeM));
       $('#freeMetersBox').className='';
     }
-    // Posições disponíveis contadas em metros, não em paletes: só cabe mais um
-    // palete se o comprimento que falta for suficiente para ele neste modo.
-    var available=Math.max(0,maxFit-total);
+    // Palete fora é o que não cabe no comprimento ou não tem posição; os
+    // disponíveis são uma estimativa de quantos paletes ainda cabem no
+    // comprimento livre (em pares, pelo modo atual).
     var a=$('#vehicleAlert');
-    if(overM>0||over>0){
+    if(excessCount>0){
       a.className='vehicle-alert bad';
       a.textContent=excessCount+' palete(s) fora do veículo — em vermelho na vista superior.';
     } else if(available===0){
       a.className='vehicle-alert warn';
       a.textContent=freeM>0.001?('Veículo cheio neste modo: restam apenas '+fmtM(freeM)+' e não cabe mais nenhum palete.'):('Veículo totalmente ocupado: '+fmtM(occ)+' de '+fmtM(vehicleM)+'.');
     } else {
-      a.className='vehicle-alert ok';a.textContent=fmtM(freeM)+' livre(s) no veículo ('+available+' posição(ões) disponíveis).';
+      a.className='vehicle-alert ok';a.textContent=fmtM(freeM)+' livre(s) no veículo (cabem mais '+available+' palete(s)).';
     }
+    $('#resetLayout').style.display=manual?'':'none';
   }
-  function updateVehicle(){var p=vehiclePresets[$('#vehicleType').value];$('#vehicleCapacity').value=p[1];renderVehicle(integerQty($('#mTotalLoad').textContent))}
+  function updateVehicle(){resetTruckManual();var p=vehiclePresets[$('#vehicleType').value];$('#vehicleCapacity').value=p[1];renderVehicle(integerQty($('#mTotalLoad').textContent))}
 
   function parse(text){
+    resetTruckManual();
     var clean=text.replace(/\u00a0/g,' ').replace(/CX\s*\/\s*pallet/gi,'CX/pallet');
     var freightMatch=clean.match(/(?:Ordem\s+de\s+Frete|Ordem\s+Frete|Transporte)\s*[:#-]?\s*(\d{10})/i)||clean.match(/LISTAGEM\s+DE\s+CARGA[\s\S]{0,100}?\b(6\d{9})\b/i);
     freightOrder=freightMatch?freightMatch[1]:'';
@@ -463,8 +578,10 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
     if(!/Grupo\s+de\s+Material/i.test(clean)) throw new Error('Cabeçalho "Grupo de Material" não encontrado.');
     var lines=clean.split(/\r?\n/).map(function(line){return line.replace(/[ \t]+/g,' ').trim()}).filter(Boolean);
     var found=[];pdfLoadPallets=0;
-    var palletRow=/^PALLET\s*PBR\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/i;
-    lines.forEach(function(line){var pm=line.match(palletRow);if(pm)pdfLoadPallets=Math.max(pdfLoadPallets,integerQty(pm[1]),integerQty(pm[7]))});
+    // Paletes da carga (PALLET PBR, PALLET CHEP...): a quantidade de cada tipo
+    // soma no volume — o cabeçalho do PDF inclui todos os tipos, não só PBR.
+    var palletRow=/^PALLET(?:\s+[A-Z]+)?\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/i;
+    lines.forEach(function(line){var pm=line.match(palletRow);if(pm)pdfLoadPallets+=Math.max(integerQty(pm[1]),integerQty(pm[7]))});
     // UMV/UMB aceitam qualquer unidade de 1 a 4 letras (CX, PC, UN, KG, PAC, SC...):
     // o LPO PAC FRACIONADO vinha com UMV PAC e era descartado pelo filtro.
     var row=/^(.+?)\s+(\d[\d.]*,\d{3})\s+([A-Z]{1,4})\s+(\d[\d.]*,\d{3})\s+([A-Z]{1,4})\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*$/i;
@@ -478,8 +595,8 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
       var section=clean.slice(clean.search(/Grupo\s+de\s+Material/i)).replace(/Cliente\s+0*\d+[\s\S]*$/i,'');
       var header=/Grupo\s+de\s+Material\s+Qtde\s+UMV\s+Qtde\s+UMB\s+Peso\s+Volume\s+CHEP\s+PBR\s+Pallets\s+Caixa\s+CX\/pallet/i;
       var compact=section.replace(header,' ').replace(/\s+/g,' ').trim();
-      var compactPallet=compact.match(/PALLET\s*PBR\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/i);
-      if(compactPallet)pdfLoadPallets=Math.max(integerQty(compactPallet[1]),integerQty(compactPallet[7]));
+      var compactPalletRe=/PALLET(?:\s+[A-Z]+)?\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+PC\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/gi, cpm;
+      while((cpm=compactPalletRe.exec(compact))){pdfLoadPallets+=Math.max(integerQty(cpm[1]),integerQty(cpm[7]))}
       var global=/([A-ZÁÉÍÓÚÇ][A-ZÁÉÍÓÚÇ0-9 ._\/-]*?)\s+(\d[\d.]*,\d{3})\s+([A-Z]{1,4})\s+(\d[\d.]*,\d{3})\s+([A-Z]{1,4})\s+(\d[\d.]*,\d{3})\s+(\d[\d.]*,\d{3})\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)(?=\s+[A-ZÁÉÍÓÚÇ]|$)/gi,m;
       while((m=global.exec(compact))){
         var group=m[1].trim().replace(/\s+/g,' ');
@@ -536,7 +653,7 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
   ['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.classList.remove('active')})});
   drop.addEventListener('drop',function(e){var f=e.dataTransfer.files[0];if(f&&f.type==='application/pdf')process(f);else setStatus('Selecione um arquivo PDF válido.','bad')});
   $('#parseText').addEventListener('click',function(){try{var c=parse($('#rawText').value);setStatus(c+' grupo(s) identificado(s) no texto.','ok')}catch(e){setStatus(e.message,'bad')}});
-  $('#addRow').addEventListener('click',function(){add({group:'NOVO GRUPO'})});
+  $('#addRow').addEventListener('click',function(){resetTruckManual();add({group:'NOVO GRUPO'})});
   // Montagem manual das sobras: toca no item, depois no palete de destino.
   $('#buildPlan').addEventListener('click',function(e){
     if(suppressClick){suppressClick=false;return}
@@ -623,12 +740,101 @@ td input{border:0!important;padding:0!important;font-size:9.5px!important;backgr
   $('#addMixedPallet').addEventListener('click',function(){snapshotManual();manualMixed.push({used:0,items:[]});calc();setStatus('Palete vazio criado. Toque em um item para movê-lo para ele.')});
   $('#resetPlan').addEventListener('click',function(){manualMixed=null;selectedItem=null;$('#planMsg').textContent='';calc()});
   $('#printBtn').addEventListener('click',function(){window.print()});
-  $('#clearBtn').addEventListener('click',function(){pdfLoadPallets=0;freightOrder='';$('#freightOrder').textContent='Não identificada';rows.innerHTML='';$('#rawText').value='';$('#pdfFile').value='';calc();setStatus('Dados limpos. Selecione outro PDF.')});
+  $('#clearBtn').addEventListener('click',function(){resetTruckManual();pdfLoadPallets=0;freightOrder='';$('#freightOrder').textContent='Não identificada';rows.innerHTML='';$('#rawText').value='';$('#pdfFile').value='';calc();setStatus('Dados limpos. Selecione outro PDF.')});
   $('#vehicleType').addEventListener('change',updateVehicle);
-  $('#loadMode').addEventListener('change',function(){renderVehicle(integerQty($('#mTotalLoad').textContent))});
-  $('#vehicleCapacity').addEventListener('input',function(){renderVehicle(integerQty($('#mTotalLoad').textContent))});
+  $('#loadMode').addEventListener('change',function(){resetTruckManual();renderVehicle(integerQty($('#mTotalLoad').textContent))});
+  $('#vehicleCapacity').addEventListener('input',function(){resetTruckManual();renderVehicle(integerQty($('#mTotalLoad').textContent))});
+  // Tocar: toca num palete para selecionar; depois toca no lugar onde ele vai
+  // ficar (o centro do palete vai para o ponto tocado). Tocar no mesmo palete
+  // desseleciona. Tocar num palete fora do veículo (área vermelha) seleciona
+  // ele, para trazer para dentro.
+  $('#topTruck').addEventListener('click',function(e){
+    if(suppressTruckClick){suppressTruckClick=false;return}
+    var total=integerQty($('#mTotalLoad').textContent);
+    if(!total)return;
+    var cap=Math.max(1,integerQty($('#vehicleCapacity').value)), nCols=nColsFor(cap);
+    var pal=e.target.closest?e.target.closest('[data-pallet]'):null;
+    var pt=svgPoint(e.clientX,e.clientY);
+    var bw=cargoW(nCols);
+    var inCargo=pt&&pt.x>=TRUCK.bx&&pt.x<=TRUCK.bx+bw&&pt.y>=TRUCK.by&&pt.y<=TRUCK.by+TRUCK.bh;
+    if(pal){
+      var idx=+pal.getAttribute('data-pallet');
+      if(selectedPallet===null){selectedPallet=idx;renderVehicle(total)}
+      else if(selectedPallet===idx){selectedPallet=null;renderVehicle(total)}
+      else{
+        // Tocou noutro palete com um selecionado: leva o selecionado para o
+        // lugar tocado (centro no ponto), sem trocar de lugar.
+        if(inCargo){movePallet(selectedPallet,pt.x-TRUCK.sw/2,pt.y-TRUCK.sh/2,total,nCols);selectedPallet=null;renderVehicle(total)}
+        else{selectedPallet=idx;renderVehicle(total)}
+      }
+    } else if(inCargo&&selectedPallet!==null){
+      movePallet(selectedPallet,pt.x-TRUCK.sw/2,pt.y-TRUCK.sh/2,total,nCols);
+      selectedPallet=null;renderVehicle(total);
+    } else if(selectedPallet!==null){
+      selectedPallet=null;renderVehicle(total);
+    }
+  });
+  // Arrastar o palete: funciona com mouse e com o dedo no celular. Um toque
+  // sem arrastar continua sendo seleção (o click cuida disso). O palete fica
+  // onde soltar, com o centro no ponto da soltura (sem encaixe em quadrado).
+  var truckDrag=null;
+  function truckDragCleanup(){
+    if(truckDrag&&truckDrag.clone)truckDrag.clone.remove();
+    if(truckDrag&&truckDrag.src)truckDrag.src.classList.remove('dragging');
+    truckDrag=null;
+  }
+  function onTruckDragMove(e){
+    if(!truckDrag)return;truckDrag.x=e.clientX;truckDrag.y=e.clientY;
+    if(!truckDrag.active&&Math.hypot(truckDrag.x-truckDrag.x0,truckDrag.y-truckDrag.y0)>10){
+      truckDrag.active=true;truckDrag.src.classList.add('dragging');
+      truckDrag.clone=document.createElement('div');truckDrag.clone.className='drag-clone';truckDrag.clone.textContent=truckDrag.label;document.body.appendChild(truckDrag.clone);
+    }
+    if(truckDrag.active&&truckDrag.clone){
+      truckDrag.clone.style.left=truckDrag.x+'px';truckDrag.clone.style.top=truckDrag.y+'px';
+    }
+  }
+  function onTruckDragCancel(){document.removeEventListener('pointermove',onTruckDragMove);if(truckDrag&&truckDrag.active)suppressTruckClick=true;truckDragCleanup()}
+  function onTruckDragUp(e){
+    document.removeEventListener('pointermove',onTruckDragMove);
+    if(!truckDrag)return;
+    var wasActive=truckDrag.active, fromIdx=truckDrag.idx;
+    var x=(e&&typeof e.clientX==='number')?e.clientX:truckDrag.x;
+    var y=(e&&typeof e.clientY==='number')?e.clientY:truckDrag.y;
+    // O destino é o ponto sob o dedo (svgPoint), não o alvo do evento: no
+    // celular o alvo é o palete de origem, por causa da captura do toque.
+    var pt=svgPoint(x,y);
+    truckDragCleanup();
+    if(!wasActive)return; // foi só um toque: o click cuida da seleção
+    suppressTruckClick=true;
+    if(!pt)return;
+    var total=integerQty($('#mTotalLoad').textContent), cap=Math.max(1,integerQty($('#vehicleCapacity').value)), nCols=nColsFor(cap);
+    var bw=cargoW(nCols);
+    // Só solta dentro do baú; fora dele, o palete fica onde estava.
+    if(pt.x<TRUCK.bx||pt.x>TRUCK.bx+bw||pt.y<TRUCK.by||pt.y>TRUCK.by+TRUCK.bh)return;
+    movePallet(fromIdx,pt.x-TRUCK.sw/2,pt.y-TRUCK.sh/2,total,nCols);
+    selectedPallet=null;renderVehicle(total);
+  }
+  $('#topTruck').addEventListener('pointerdown',function(e){
+    var pal=e.target.closest?e.target.closest('[data-pallet]'):null;if(!pal)return;
+    var idx=+pal.getAttribute('data-pallet');
+    var label=(slotLabels[idx]||'');
+    truckDrag={idx:idx,src:pal,label:(label?label+' — ':'')+'Palete '+(idx+1),x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,active:false,clone:null};
+    document.addEventListener('pointermove',onTruckDragMove);
+    document.addEventListener('pointerup',onTruckDragUp,{once:true});
+    document.addEventListener('pointercancel',onTruckDragCancel,{once:true});
+  });
+  $('#resetLayout').addEventListener('click',function(){resetTruckManual();renderVehicle(integerQty($('#mTotalLoad').textContent))});
   $('#exportCsv').addEventListener('click',function(){
-    var out=[['Identificação','Ordem de Frete',freightOrder],[],['Resumo','Volume total',Number($('#mBoxes').textContent.replace(/\./g,''))],['Resumo','Total de paletes na carga',integerQty($('#mTotalLoad').textContent)],['Resumo','Modo de carregamento',$('#loadMode').value],['Resumo','Comprimento do veículo (m)',fmtM(Math.max(1,integerQty($('#vehicleCapacity').value))/2)],['Resumo','Comprimento ocupado (m)',fmtM(occupiedMeters(integerQty($('#mTotalLoad').textContent),$('#loadMode').value))],[],['Grupo de Material','Qtde Caixas','CX/pallet','Paletes Completos','Caixas Restantes','Posicoes no Veiculo','Pallets PDF','Codigos paletes completos']];
+    var csvTotal=integerQty($('#mTotalLoad').textContent), csvMode=$('#loadMode').value, csvCap=Math.max(1,integerQty($('#vehicleCapacity').value)), csvN=nColsFor(csvCap);
+    var csvPos=currentPos(csvTotal,csvN);
+    var csvManual=validPos(manualPos,csvTotal,csvN);
+    var csvModeText=csvMode;
+    if(csvManual){
+      var posTxt=csvPos.map(function(v,i){return v===null||v===undefined?(i+1)+':fora':(i+1)+':('+v.x+','+v.y+')'}).join(' ');
+      csvModeText='livre: '+posTxt;
+    }
+    var csvM=freeMetrics(csvPos,csvCap/2,csvTotal,csvN,csvMode);
+    var out=[['Identificação','Ordem de Frete',freightOrder],[],['Resumo','Volume total',Number($('#mBoxes').textContent.replace(/\./g,''))],['Resumo','Total de paletes na carga',csvTotal],['Resumo','Modo de carregamento',csvModeText],['Resumo','Comprimento do veículo (m)',fmtM(csvCap/2)],['Resumo','Comprimento ocupado (m)',fmtM(csvM.occ)],[],['Grupo de Material','Qtde Caixas','CX/pallet','Paletes Completos','Caixas Restantes','Posicoes no Veiculo','Pallets PDF','Codigos paletes completos']];
     Array.prototype.forEach.call(rows.children,function(tr){var b=integerQty(tr.querySelector('[data-k="boxes"]').value),c=integerQty(tr.querySelector('[data-k="capacity"]').value),ps=c&&b?Math.ceil(b/c):0,fcDiv=tr.querySelector('.full-codes'),fcDisp=fcDiv?fcDiv.textContent.replace(/^Códigos com palete completo: /,''):'';out.push([tr.querySelector('[data-k="group"]').value,b,c,tr.querySelector('[data-o="full"]').textContent,tr.querySelector('[data-o="remain"]').textContent,ps,integerQty(tr.querySelector('[data-k="pdfPallets"]').value),fcDisp])});
     var csv='\ufeff'+out.map(function(r){return r.map(function(v){return '"'+String(v).replace(/"/g,'""')+'"'}).join(';')}).join('\r\n');
     var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='paletizacao.csv';a.click();URL.revokeObjectURL(a.href);
